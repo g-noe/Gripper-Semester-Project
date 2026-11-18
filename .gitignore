@@ -1,2 +1,4 @@
 __pycache__/
 .vscode/
+camera_tests/
+joint_tests/

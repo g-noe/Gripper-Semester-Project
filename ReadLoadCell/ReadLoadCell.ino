@@ -31,11 +31,11 @@ void loop() {
   handleCommands();
 
   if (scale.wait_ready_timeout(1000)) {
-    long raw = scale.get_value(5);
+    long raw = scale.get_value(20);
     Serial.print("Value: ");
     Serial.println(raw);
   } else {
     Serial.println("HX711 not found. Check wiring.");
   }
-  delay(100);
+  delay(10);
 }
