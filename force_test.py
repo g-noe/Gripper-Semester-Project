@@ -66,10 +66,10 @@ MOTOR_PORT = "COM3"          # e.g. "COM67" (Windows), "/dev/ttyUSB0" (Linux)
 LOADCELL_PORT = "COM4"        # Arduino port
 
 # --- Test parameters ---
-NUM_POSITIONS = 3             # X: number of positions
-ANGLE_STEP_DEG = -60.0         # angle between two consecutive positions (deg)
+NUM_POSITIONS = 8             # X: number of positions
+ANGLE_STEP_DEG = -45.0         # angle between two consecutive positions (deg)
 MEASURE_DURATION_S = 15.0      # how long the load cell is read at each position
-ORIGIN_WAIT_S = 3.0           # wait at origin before taring
+ORIGIN_WAIT_S = 5.0           # wait at origin before taring
 
 # --- Output ---
 BASE_OUTPUT_DIR = "."         # a sub-folder named YYYY-MM-DD_HH-MM-SS is created in it

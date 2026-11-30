@@ -82,7 +82,9 @@ REUSE_SAVED_ROI = True      # False = always ask to click the outline again
 MASK_DILATE_PX = 4          # grow the outline by this many pixels so the part's edges
                             # (contrast with the background) are used. 0 = exact outline,
                             # negative = shrink it.
-ROI_WINDOW_MAX_WIDTH = 1200 # the click window is scaled down if the video is wider
+ROI_ZOOM = 2                # zoom of the image when clicking the outline: 1 = no zoom,
+                            # 2 = twice as big, ... (decimals allowed, e.g. 1.5 or 0.5).
+                            # Clicks are converted back to video pixels automatically.
 
 # --- Origin (reference) image and angle convention ---
 REFERENCE_NUM_FRAMES = 5         # first frames of video_1 averaged to build the origin image
@@ -97,8 +99,8 @@ PROCESS_SCALE = 1.0         # < 1 to go faster on big videos (e.g. 0.5); the ang
                             # depend on the scale, only the precision decreases a little
 TRACK_MARGIN_PX = 120       # area searched in each frame = outline bounding box + this
                             # margin (pixels at full scale). Must cover the max displacement.
-ECC_MAX_ITERATIONS = 100
-ECC_EPSILON = 1e-6
+ECC_MAX_ITERATIONS = 30
+ECC_EPSILON = 1e-4
 ECC_GAUSS_FILTER_SIZE = 5   # smoothing applied by ECC before aligning (odd number)
 ECC_MIN_CORRELATION = 0.6   # below this, the frame is flagged tracking_ok = False and
                             # is not used for the synchronization / interpolation
@@ -238,9 +240,15 @@ def read_reference_image(video_path):
 
 def select_polygon(image_bgr):
     """Let the user click the outline of the moving part. Returns a list of (x, y)."""
-    h, w = image_bgr.shape[:2]
-    scale = min(1.0, ROI_WINDOW_MAX_WIDTH / float(w))
-    base = cv2.resize(image_bgr, None, fx=scale, fy=scale) if scale < 1.0 else image_bgr.copy()
+    scale = float(ROI_ZOOM)
+    if scale <= 0:
+        sys.exit("ROI_ZOOM must be > 0")
+    if scale == 1.0:
+        base = image_bgr.copy()
+    else:
+        # INTER_NEAREST keeps the pixels sharp (visible as blocks) when zooming in
+        interp = cv2.INTER_NEAREST if scale > 1.0 else cv2.INTER_AREA
+        base = cv2.resize(image_bgr, None, fx=scale, fy=scale, interpolation=interp)
     pts = []
     win = "Outline of the moving part"
 
