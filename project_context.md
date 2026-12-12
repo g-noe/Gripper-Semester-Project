@@ -1,4 +1,4 @@
-# Project context: servo + load cell force test, camera, and video angle analysis
+# Project context: servo + load cell force test, camera, video angle analysis, analysis notebook, and live limit test
 
 > This file summarizes the previous conversations with Claude. Give it to a new conversation (Claude Code or chat) together with the scripts, so that Claude understands the project, the code and the open design questions. Where something is marked **(unverified)**, it comes from memory or from the SDK code and was not confirmed on the real hardware.
 
@@ -13,6 +13,9 @@ A Python script runs a mechanical test on a **flexible joint** (3D-printed: a fi
 - After each position the motor returns to an origin position, waits, the load cell is **tared** (zeroed) while the motor is not moving, and then the next position starts.
 - Load cell values and a video of each movement are saved, with the position number so that they can be matched later.
 - A **post-processing script** (`video_angle_sync.py`, section 10) measures the joint angle in every video frame and merges it with the force data.
+- A variant, `video_angle_sync_homography.py` (section 12), does the same for joints whose moving part also tilts out of the image plane (2-DOF joints).
+- An **analysis notebook**, `results_analysis.ipynb` (section 13), converts the forces to newtons and plots angle vs force for one or several runs.
+- A **live limit test** (`limit_test.py`, section 11) pulls the joint slowly, measures its angle live from the camera, and stops the motor when the joint reaches its maximum angle (end of stroke).
 
 Design principle from the user: **nothing slow (CSV writing, video encoding) may happen while the motor moves or while the load cell is measured.** Data is kept in RAM during the movement and written when the motor is back at the origin.
 
@@ -40,6 +43,9 @@ Repository: git repo `Gripper-Semester-Project` (branch `main`). Layout:
 | `read_motor_position.py` | Helper: prints the current motor position live (optionally releases torque so the shaft can be turned by hand). Used to choose the origin. **Not in the repository** (kept elsewhere or lost). |
 | `Other/camera_test.py` | Helper: takes one picture per run to test camera settings (resolution, fps, exposure...). Saves to `camera_tests/` relative to where it is run. |
 | `video_angle_sync.py` | **Post-processing**: joint angle per video frame + synchronization with the force CSV. See section 10. |
+| `video_angle_sync_homography.py` | Same as `video_angle_sync.py` but tracks with a homography, for joints that also tilt out of the image plane (2-DOF). Output names end in `_homography`. See section 12. |
+| `results_analysis.ipynb` | **Analysis notebook**: force conversion to newtons (F_L, F_T) and angle-force plots of one or several runs. See section 13. |
+| `limit_test.py` | **Live limit test**: slow pull, live angle from the camera, stops at the joint's maximum angle, records force and angle on the way out and back, saves CSVs + plot in a `_limit` folder. See section 11. |
 | `scservo_sdk/` | Feetech Python SDK (vendor code, includes `hls.py`). Only the `hls` class and `PortHandler` are used. |
 | `joint_tests/` | Real runs (git-ignored): `2026-11-18_12-13-49/`, `2026-11-18_13-54-01/` (raw: CSV + 3 videos each), `temp/` (a run with all `video_angle_sync.py` outputs). |
 
@@ -55,7 +61,7 @@ Ignored by git (`.gitignore`): `__pycache__/`, `.vscode/`, `camera_tests/`, `joi
 6. **Origin:** the scripts can use the **current motor position at launch** as origin (`ORIGIN_POS_STEPS = None`). `read_motor_position.py` helps to find a fixed value.
 7. **Architecture decision:** keep all the logic in Python (not on the MCU): half-duplex 1 Mbaud servo bus handled by the USB adapter, one PC clock for camera/load cell/motor, simpler code.
 8. **Camera:** UVC, `cv2.VideoCapture`, MJPEG requested explicitly. Raw frames kept in RAM (640x480 = 0.9 MB/frame, 1280x720 = 2.8 MB, 1600x1200 = 5.8 MB).
-9. **Testing status:** `force_test.py` has been run on the real hardware by the user and produces CSV + videos (example run: 3 positions, `ANGLE_STEP_DEG = -60`, `MEASURE_DURATION_S = 15`). `video_angle_sync.py` has been run by the user on real runs and works (after lowering `ECC_MIN_CORRELATION`, see 10.7). Claude never ran any code on the real hardware. The example runs are in `joint_tests/` (see section 3).
+9. **Testing status:** `force_test.py` has been run on the real hardware by the user and produces CSV + videos (example run: 3 positions, `ANGLE_STEP_DEG = -60`, `MEASURE_DURATION_S = 15`). `video_angle_sync.py` has been run by the user on real runs and works (after lowering `ECC_MIN_CORRELATION`, see 10.7). Claude never ran any code on the real hardware. The example runs are in `joint_tests/` (see section 3). `limit_test.py` (written 2026-12-10) has only been run by Claude against simulated devices, not on the real hardware yet (see 11.8). `video_angle_sync_homography.py` has only been tested by Claude on synthetic videos (see 12.3).
 
 ## 5. Arduino sketch and serial protocol
 
@@ -184,6 +190,8 @@ The user will later build a setup with **2 motors daisy-chained** and **3 load c
 
 **Open questions (not answered yet):** (1) motors simultaneous or sequential? (2) what defines one position number? (3) load cells sampled at the same instant, or same period enough? (4) one CSV per load cell or one long file? (5) what does each load cell measure?
 
+For the **video side** of 2-DOF joints (moving part tilting out of the image plane), see `video_angle_sync_homography.py` (section 12).
+
 ## 9. Notes for the assistant reading this
 
 - The user writes in English (once in French). Answer in the language of the user's message.
@@ -191,7 +199,10 @@ The user will later build a setup with **2 motors daisy-chained** and **3 load c
 - When the user says "don't code", only discuss. When the user says "don't test, code once", write the code without running it (the user tests it on the real data/hardware).
 - Keep the acquisition principles: no slow operation during motion or measurement; data buffered in RAM and written at the origin; tare only at the origin, confirmed by the Arduino before the next movement.
 - Keep `force_test_old.py` (no camera) and `force_test.py` (camera) consistent, and keep the CSV columns of 6.7 unless the user asks to change them.
-- `video_angle_sync.py` relies on the output names and timing of `force_test.py` (`video_{n}.mp4`, `force_test.csv`, `VIDEO_PRE_ROLL_S = 1.0`, the True->False transition). If those change, update `video_angle_sync.py` too (`VIDEO_NAME_FORMAT`, `EXPECTED_VIDEO_DELAY_S`).
+- `video_angle_sync.py` relies on the output names and timing of `force_test.py` (`video_{n}.mp4`, `force_test.csv`, `VIDEO_PRE_ROLL_S = 1.0`, the True->False transition). If those change, update `video_angle_sync.py` and `video_angle_sync_homography.py` too (`VIDEO_NAME_FORMAT`, `EXPECTED_VIDEO_DELAY_S`, same constants in both).
+- `results_analysis.ipynb` reads the output names and columns of `video_angle_sync.py` (`force_angle.csv`, `joint_angles.csv`, `sync_summary.csv`) and the `motor_stopped` column of `force_test.csv`. If they change, update the notebook too.
+- `limit_test.py` copies the force conversion of `results_analysis.ipynb` (section 13; `LOAD_CELL_CONVERSION = -700` raw per g, `GRAVITY`, `STRING_ANGLE_DEG = 80`). If the calibration changes, change it in both.
+- The user asked for **no homography correction** in `limit_test.py`: keep it on in-plane rotation + translation, like `video_angle_sync.py`.
 
 ## 10. Post-processing: `video_angle_sync.py`
 
@@ -237,9 +248,9 @@ Outputs (in the same folder):
 ### 10.4 Constants (top of the file)
 
 - I/O: `RUN_FOLDER`, `FORCE_CSV_NAME`, `VIDEO_NAME_FORMAT`, `ANGLE_CSV_NAME`, `COMBINED_CSV_NAME`, `SYNC_SUMMARY_CSV_NAME`, `ROI_FILE_NAME`.
-- Outline: `ROI_POLYGON = None`, `REUSE_SAVED_ROI = True`, `MASK_DILATE_PX = 4`, `ROI_ZOOM = 2` (1 = no zoom; decimals allowed; window is not resizable, so a big zoom may not fit the screen). `ROI_ZOOM` replaced the former `ROI_WINDOW_MAX_WIDTH` (this change was not yet committed on 2026-11-30).
+- Outline: `ROI_POLYGON = None`, `REUSE_SAVED_ROI = True`, `MASK_DILATE_PX = 4`, `ROI_ZOOM = 2` (1 = no zoom; decimals allowed; window is not resizable, so a big zoom may not fit the screen). `ROI_ZOOM` replaced the former `ROI_WINDOW_MAX_WIDTH` (committed in 2ae9927).
 - Reference: `REFERENCE_NUM_FRAMES = 5`, `REFERENCE_MODE = "each_video"`, `ANGLE_SIGN = 1`.
-- Tracking: `PROCESS_SCALE = 1.0`, `TRACK_MARGIN_PX = 120`, `ECC_MAX_ITERATIONS = 100`, `ECC_EPSILON = 1e-6`, `ECC_GAUSS_FILTER_SIZE = 5`, `ECC_MIN_CORRELATION = 0.6` (the value in the file, as of 2026-11-30; the user lowered it for their runs, see 10.7, but that lower value was not saved in the file), `USE_MOTION_PREDICTION = True`.
+- Tracking: `PROCESS_SCALE = 1.0`, `TRACK_MARGIN_PX = 120`, `ECC_MAX_ITERATIONS = 30`, `ECC_EPSILON = 1e-4` (lowered from 100 / 1e-6 in commit 2ae9927), `ECC_GAUSS_FILTER_SIZE = 5`, `ECC_MIN_CORRELATION = 0.6` (the value in the file, as of 2026-11-30; the user lowered it for their runs, see 10.7, but that lower value was not saved in the file), `USE_MOTION_PREDICTION = True`.
 - Sync: `ANGLE_CHANGE_THRESHOLD_DEG = 0.5`, `STABLE_WINDOW_S = 1.0`, `STABLE_MAX_RANGE_DEG = 0.3`, `MIN_HOLD_ANGLE_DEG = 2.0`, `REFINE_ONSET = True`, `ONSET_NOISE_FACTOR = 3.0`, `ONSET_MIN_TOLERANCE_DEG = 0.1`, `FORCE_EVENT_TIME = "midpoint"`, `EXPECTED_VIDEO_DELAY_S = 1.1`, `USE_FORCE_TIME_PRIOR = True`, `PRIOR_SEARCH_WINDOW_S = 3.0`, `SYNC_CORRECTION_S = 0.0`, `INTERPOLATE_ANGLE = True`.
 - Checks: `SAVE_TRACKING_VIDEOS = True`, `TRACKED_VIDEO_NAME_FORMAT`, `TRACKED_VIDEO_CODEC = "mp4v"`, `SAVE_SYNC_PLOTS = True`, `SYNC_PLOT_NAME_FORMAT`, `FALLBACK_FPS = 30.0`, `PROGRESS_EVERY_N_FRAMES = 100`.
 
@@ -272,3 +283,200 @@ At the origin the top piece's top edge is roughly horizontal (left tip around pi
 - Video time assumes evenly spaced frames (`frame_index / fps`).
 - In `"each_video"` mode, if the joint has not fully relaxed before a position starts, that video's zero is slightly off the true origin.
 - Speed: one ECC alignment per frame (roughly tens of ms at 640x480); `PROCESS_SCALE = 0.5` speeds it up.
+
+## 11. Live limit test: `limit_test.py`
+
+### 11.1 Purpose and usage
+
+Goal (user's request, 2026-12-10): find the angle at which the joint reaches its **maximum deformation / stroke**. The angle is measured **live** with the same method as `video_angle_sync.py`, the motor runs very slowly, and the force is recorded at the same time. What the user asked for:
+
+- The outline of the moving part is clicked on a **live camera image before the motor moves**.
+- Only a **fraction of the frames** needs to be analysed (50 %, 25 % or less).
+- Limit = the angle stays inside a small margin for a number of analysed frames, **double-checked by the force**, which keeps rising.
+- Force and angle are paired by the time the **force value was received** and the time the **raw image was received (before decoding)**.
+- Recording covers the **outward and the return** movement, until the origin is reached again.
+- The CSV marks which force-angle pair is the max angle.
+- Output folder named like `force_test.py` **plus `_limit`**; a PNG plot of angle vs force with the max angle clearly marked, made by the same script after the return.
+- **No homography / out-of-plane correction** (user's instruction): in-plane rotation + translation only, like `video_angle_sync.py`.
+
+```
+python limit_test.py
+pip install pyserial opencv-python numpy matplotlib   # not opencv "headless" (needs a window to click)
+```
+
+### 11.2 Sequence
+
+1. Open the motor, the load cell and the camera; go to the origin (not recorded).
+2. Origin image = average of `REFERENCE_NUM_FRAMES` live frames. Click the outline (same zoomed click window as `video_angle_sync.py`) or use `ROI_POLYGON`. A saved `joint_roi.json` is **not** reused (each run has a new folder): to reuse an outline, paste the points printed in the console into `ROI_POLYGON`.
+3. Pre-check: `PRECHECK_NUM_FRAMES` new frames are tracked at rest. |angle| must be <= `PRECHECK_MAX_ANGLE_DEG` and the tracking OK, otherwise the script exits (`sys.exit`, nothing moves, no folder written). Their median sets the angle zero (`ZERO_ANGLE_AT_START`). The analysis time per frame, the measured camera fps and the detection window duration are printed.
+4. Tare (confirmed by `TARE_DONE`).
+5. Recording starts: phase `rest` for `PRE_ROLL_S`, then the outward move at `OUTWARD_SPEED` (or a ramp at `OUTWARD_RAMP_DEG_S`), up to `MOTOR_TRAVEL_DEG`.
+6. The motor stops (goal = its current position) when the limit is detected or for one of the stop reasons (11.4).
+7. Hold `HOLD_AT_LIMIT_S`, return to the origin at `RETURN_SPEED` (recorded), `POST_ROLL_S` at the origin, end of the recording.
+8. Everything is computed and written at the origin (CSVs, plot, tracked video). The `finally` block brings the motor back to the origin and closes everything. Whatever was recorded is saved even after a user stop or an error.
+
+### 11.3 Live angle, timing and pairing
+
+- **`CameraGrabber` thread:** reads the camera all the time and stamps each frame with `time.perf_counter()` when its image is received; 1 frame out of `ANALYSE_EVERY_N_FRAMES` goes to the analysis. **DirectShow** (the backend used on Windows): `cap.grab()` does NOT wait for a new image (it returns at once); `cap.retrieve()` waits for the next image, already decoded by Windows. So with DirectShow every frame is retrieved (a copy) and stamped after `retrieve()`; a true "before decoding" time does not exist there. Other backends: stamped right after `cap.grab()` (raw image), and only the needed frames are decoded. The backend is detected with `cap.getBackendName()` and printed. (The first version stamped after `grab()` with DirectShow too: see 11.8.) Load cell values are also stamped with `perf_counter` at reception: **one clock for both** (unlike `force_test.py`, where the camera uses `time.time()` and `cap.read()`).
+- **`AngleAnalyser` thread:** takes the frames from a queue (`FRAME_QUEUE_SIZE`; when full, frames are dropped and counted). The lag is shown in the live window and the console.
+- **`JointTracker`:** Euclidean ECC with the same inverse trick as 10.2 (origin image + mask = input, cropped current frame = template). Differences from `video_angle_sync.py`: the search area follows the part (`SEARCH_AREA_FOLLOWS_PART`, `TRACK_MARGIN_PX = 40` instead of a fixed area of 120 px around the origin outline), and a failed or low-correlation frame is aligned again from the last good result (`RETRY_FROM_LAST_GOOD`). Same ECC settings (30 iterations, 1e-4, smoothing 5). Frame status: `ok`, `low_correlation` or `ecc_failed`.
+- **Pairs:** for each force value, the angle is interpolated between the two `ok` frames around its time (`INTERPOLATE_ANGLE`); empty if no `ok` frame is closer than `MAX_PAIR_TIME_DIFF_S`. `FRAME_TIME_CORRECTION_S` can shift the frame times if a constant camera delay is found.
+- **Live window** (`SHOW_LIVE_WINDOW`): outline, angle, F_T and lag. Esc or q in it, or Ctrl+C, stops the outward move (the return is still recorded and the results saved).
+
+### 11.4 Limit detection and stop reasons
+
+The limit is reached (outward movement only) when, over the last `LIMIT_STABLE_FRAMES` analysed frames:
+
+1. every frame is `ok`;
+2. max - min of the angle <= `LIMIT_ANGLE_MARGIN_DEG`;
+3. |median| >= `LIMIT_MIN_ANGLE_DEG` (at the start the motor only takes up the string slack and the angle stays at 0);
+4. if `LIMIT_CHECK_FORCE`: the F_T rise over the window (line-fit slope x window duration, at least `LIMIT_MIN_FORCE_SAMPLES` values) >= `LIMIT_MIN_FORCE_RISE_N`.
+
+- **Max angle** = median of the window. It is **reached** at the first frame of the run that stays within `LIMIT_REACHED_BAND_DEG` of it. The force value nearest that time gets `is_max_angle = True`. Rows from that time to the motor stop get phase `limit`.
+- **Window duration** ≈ `LIMIT_STABLE_FRAMES x ANALYSE_EVERY_N_FRAMES / fps` (≈ 1.9 s with 16 frames, 1 in 2 analysed, at the real ~16.6 fps). While the joint still moves, it must turn more than the margin in that time, otherwise the limit is detected too early. Change these values together with the speed.
+- **Stop reasons** (`stop_reason` in `limit_summary.csv`): `limit_detected` (normal), `force_limit` (F_T >= `MAX_STRING_FORCE_N`), `motor_stalled` (`MOTOR_TORQUE` reached or blocked), `travel_end` (`MOTOR_TRAVEL_DEG` reached), `tracking_lost` (`MAX_FAILED_FRAMES_IN_A_ROW` frames not `ok`), `no_camera_frames` (`NO_FRAME_TIMEOUT_S`), `analysis_error`, `timeout`, `user_stop`.
+- **Not confirmed:** the max angle saved is the largest |angle| measured (outward + hold), `limit_confirmed = False`, and the plot title says "NOT confirmed (reason)". If the angle was stable but the force did not rise, the console says so.
+
+### 11.5 Forces and angle sign
+
+- Same conversion as `results_analysis.ipynb`: F_L [N] = raw / `LOAD_CELL_CONVERSION` (-700 raw per g) / 1000 x `GRAVITY`; F_T [N] = F_L / (2 cos `STRING_ANGLE_DEG`) with 80°. All force thresholds are on F_T. The script warns once if F_T < -`NEGATIVE_FORCE_WARNING_N` (sign of the conversion wrong?).
+- `POSITIVE_ANGLE_DIRECTION = "left"` (default): angle > 0 = counter-clockwise on the image = the joint bending to the **left as seen from the camera**; < 0 = right. Same as `ANGLE_SIGN = 1` in `video_angle_sync.py`. `"right"` flips it. Both directions work (the detection uses |angle|); the direction is written in `bend_direction`.
+
+### 11.6 Outputs
+
+Folder `<BASE_OUTPUT_DIR>/YYYY-MM-DD_HH-MM-SS_limit/` (launch time), written after the return:
+
+| File | Content |
+|---|---|
+| `limit_test.csv` | one row per load cell value (outward + return): `sample_index, time_s, phase, motor_stopped, raw_value, load_cell_force_N, string_force_N, angle_deg, frame_index, frame_time_s, frame_time_diff_s, motor_angle_deg, is_max_angle` |
+| `limit_frames.csv` | one row per analysed frame: `frame_index, time_s, phase, angle_deg, ecc_correlation, tracking_ok, status, retried, string_force_N, raw_value, in_limit_window, is_max_angle` |
+| `limit_summary.csv` | one row: `stop_reason`, `limit_confirmed`, `max_angle_deg`, `bend_direction`, times and forces at the max / at the detection / at the stop, largest values, rates, frames dropped, settings used |
+| `limit_plot.png` | left: angle vs F_T by phase group (outward, at the limit, return), dashed line + marker at the max angle (filled = confirmed, hollow = not). Right: angle vs time and force vs time with lines at max reached / limit detected / motor stopped |
+| `limit_tracked.mp4` | analysed frames with the tracked outline, "MAX ANGLE REACHED" and "limit detected" overlays (`SAVE_TRACKED_VIDEO`; frames kept in RAM as JPEG) |
+| `joint_roi.json`, `limit_reference.png` | clicked outline (same format as 10.1) and the origin image with it |
+
+`time_s = 0` when the recording starts (`PRE_ROLL_S` before the motor). Phases: `rest`, `outward`, `limit`, `hold`, `return`, `origin`.
+
+### 11.7 Constants (top of the file, values in the file on 2026-12-10, including the user's changes)
+
+- Movement: `MOTOR_TRAVEL_DEG = -650` (user; was -450), `OUTWARD_SPEED = 2` (user; was 1), `OUTWARD_RAMP_DEG_S = None`, `RAMP_SERVO_SPEED = 10`, `RETURN_SPEED = 1`, `RETURN_RAMP_DEG_S = None`, `HOLD_AT_LIMIT_S = 2`, `PRE_ROLL_S = 1`, `POST_ROLL_S = 0.5`, `POSITIONING_SPEED = 10`. Speed 1 = 0.732 rpm = 4.39 deg/s of the motor, the slowest the servo can do. **Speed 0 = full speed on Feetech servos, refused by the script.** Slower still: a ramp (`OUTWARD_RAMP_DEG_S`, deg/s of the motor) moves the goal forward in small steps every `MOTOR_POLL_PERIOD_S` (slightly jerky).
+- Motor and safety: same motor settings as `force_test.py` (`MOTOR_ACC = 10`, `MOTOR_TORQUE = 1000`, origin, range checks); `ARRIVAL_TOL_STEPS = 5`; stall `STALL_WINDOW_S = 1.0` / `STALL_TOL_STEPS = 3` (window made longer automatically for slow moves); `MOVE_TIMEOUT_FACTOR = 2` + `MOVE_TIMEOUT_EXTRA_S = 30`; `MAX_STRING_FORCE_N = 50` (user; was 40); `MAX_FAILED_FRAMES_IN_A_ROW = 10`; `NO_FRAME_TIMEOUT_S = 2`.
+- Detection: `ANALYSE_EVERY_N_FRAMES = 2`, `LIMIT_STABLE_FRAMES = 16` (user; was 12), `LIMIT_ANGLE_MARGIN_DEG = 0.3`, `LIMIT_MIN_ANGLE_DEG = 5`, `LIMIT_CHECK_FORCE = True`, `LIMIT_MIN_FORCE_RISE_N = 0.2`, `LIMIT_MIN_FORCE_SAMPLES = 3`, `LIMIT_REACHED_BAND_DEG = 0.15`.
+- Camera: same as `force_test.py` (index 1, DirectShow, 640x480 @ 30 requested) plus `CAMERA_BUFFER_SIZE = 1`, `FRAME_QUEUE_SIZE = 30`, `FRAME_TIME_CORRECTION_S = 0`.
+- Outline / tracking: `ROI_POLYGON = None`, `MASK_DILATE_PX = 4`, `ROI_ZOOM = 2`, `PRECHECK_MAX_ANGLE_DEG = 0.5`, `PROCESS_SCALE = 1.0`, `ECC_GAUSS_FILTER_SIZE = 5`, `ECC_MIN_CORRELATION = 0.6`, `USE_MOTION_PREDICTION = True`.
+- Plot: `PLOT_FORCE = "string"` (or `"load_cell"`, `"raw"`), `PLOT_ANGLE_ON_X = False`, `PLOT_TIME_PANELS = True`.
+
+### 11.8 Testing status and caveats
+
+- **Only run by Claude against simulated devices** (fake serial ports and fake camera, simulated joint: slack, then a stop at ±30°). Results: max angle +29.97° (left) and -29.99° (right), max-angle pair marked ~0.1 s after the true moment, stop `limit_detected`; a weak motor gave `motor_stalled` with `limit_confirmed = False`; the ramp mode, a user stop and a failed pre-check (clean exit, no folder) also behaved as intended. The simulated camera can behave like DirectShow (`grab()` instant, `retrieve()` waits) or like a backend whose `grab()` waits: both give the right frame rate and results since the fix below.
+- **First real run (2026-12-10), stopped at the pre-check (the motor did not move):**
+  - **Bug, fixed:** "692488.4 fps measured", "every 0 ms", "limit window = 0.00 s" and a false "analysis too slow" warning. Cause: with DirectShow `grab()` does not wait, so the camera loop spun ~10^5-10^6 times per second, the frame times were taken before the image arrived (up to one frame early), every real frame was analysed instead of 1 in N, and the spinning loop slowed the other threads (in the simulator: analysis 8 -> 64 ms per frame). Fixed as described in 11.3; a warning is now printed if the measured fps is impossible.
+  - **Pre-check failure:** all 5 frames `ok`, but the angles at rest were 0.01, 0.03, -0.2, 0.29, 0.54° (> `PRECHECK_MAX_ANGLE_DEG = 0.5`). Not caused by `LIMIT_STABLE_FRAMES` (only used while moving). The earlier `video_angle_sync.py` results show the same thing: in position 1 (sometimes 2) the angle at rest jumps by about ±0.2° from frame to frame, while later positions stay within ~±0.05°. Cause not identified: something changing in the first minute after the camera opens, or the joint settling. The pre-check always runs in that phase. The failure message now says when all frames were tracked and only the angle varies.
+  - Open problem: noise of that size is close to or above `LIMIT_ANGLE_MARGIN_DEG = 0.3` (max - min over 16 frames), which would delay or prevent the limit detection. Changes proposed to the user (not decided yet): a detection based on the change of a straight-line fit over the window (much less sensitive to frame-to-frame jitter), or waiting for the image to settle before taking the origin image.
+- To check on the first real run: the analysis time per frame on the real PC (printed at the pre-check), the angle noise at the end of the outward move vs the 0.3° margin, and the window length vs the speed. In the 2026-12-07 run the joint turned about 0.1° per motor degree, i.e. ≈ 0.45 deg/s at speed 1; with the user's speed 2 and 16 frames, ≈ 1.7° per 1.9 s window, well above the margin.
+- The 2026-12-07 run reached about 29 N of string force; `MAX_STRING_FORCE_N` was set to 40 above it (the user raised it to 50).
+- An outline on a **fixed** part tracks at 0° forever: the limit is never detected, and only the force limit, the stall detection or `MOTOR_TORQUE` stops the pull.
+- All force checks assume F_T rises when the string pulls (sign of `LOAD_CELL_CONVERSION`).
+- The load cell latency of ~0.1-0.3 s (6.5) is not corrected: each force value is paired with the angle ~0.1-0.3 s after the instant it was really measured.
+
+## 12. Post-processing for joints that also tilt: `video_angle_sync_homography.py`
+
+### 12.1 Purpose and usage
+
+Written after a discussion about **2-DOF joints**, whose moving part can also tilt towards / away from the camera (commit d7ce7b8, "new video script for 2Dof (not tested yet)"). Same job, input and synchronization as `video_angle_sync.py` (section 10), but the part is tracked with a **homography**, so that an out-of-plane tilt does not disturb the in-plane angle. **Only the in-plane angle is measured**; the tilt is only a rough diagnostic.
+
+```
+python video_angle_sync_homography.py <run_folder>   # or set RUN_FOLDER and run without argument
+pip install opencv-python numpy                      # matplotlib optional (plots); not "headless"
+```
+
+**Outputs:** the same files as 10.1, with `OUTPUT_SUFFIX = "_homography"` added to the names, so the results of `video_angle_sync.py` are kept:
+- `joint_angles_homography.csv`: extra columns `status`, `tilt_estimate_deg`, `scale`, `retried`;
+- `force_angle_homography.csv` and `sync_summary_homography.csv`: extra column `bend_direction`;
+- `video_n_tracked_homography.mp4` and `sync_position_n_homography.png`.
+
+`joint_roi.json` is **shared** with `video_angle_sync.py`. With `OUTPUT_SUFFIX = ""`, the script writes the same names as `video_angle_sync.py`: it overwrites them, and `results_analysis.ipynb` reads them unchanged.
+
+### 12.2 In-plane angle
+
+- **Outline:** click a **flat face** of the rigid part (its front face). The sides / top that appear when it tilts, the lattice and the string must stay outside.
+- **`MOTION_MODEL`:**
+  - `"homography"` (8 parameters, default);
+  - `"affine"` (6 parameters, more stable; enough when the part is small compared with its distance to the camera);
+  - `"euclidean"` (= `video_angle_sync.py`, to compare).
+- **Angle extraction:**
+  - **a)** `CAMERA_FOCAL_LENGTH_PX = None` (default):
+    - The homography is replaced by its local 2x2 linear map J at the part centre (`ANGLE_POINT = None` = centre of the outline).
+    - J is split by polar decomposition (SVD): J = R · S. R = in-plane angle; the tilt goes into the stretch S.
+    - Exact at the image centre or without tilt.
+    - Off-centre AND tilted: error ≈ 30° x (distance to the image centre / focal length) x sin(tilt). Synthetic test, part 35 px off-centre, f = 900 px: 0.18° at 10° tilt, 0.55° at 30°.
+  - **b)** Focal length given:
+    - `cv2.decomposeHomographyMat` gives the 3D rotation of the face; the angle is its part about the camera axis.
+    - Synthetic test: errors of 0.02-0.2° at 30° tilt; similar to a) at 0-10° tilt.
+    - Noisier on a small part; worth it only for large tilts or a part far from the image centre.
+    - `CAMERA_PRINCIPAL_POINT_PX = None` = image centre.
+  - In both cases the camera should look at the joint squarely. Lens distortion is ignored.
+- **Diagnostics** (not measurements): `scale` (apparent size change) and `tilt_estimate_deg` (unsigned, very imprecise below ~10°).
+- **Tracking:**
+  - The search area follows the part (`SEARCH_AREA_FOLLOWS_PART`, `TRACK_MARGIN_PX = 40`), with motion prediction.
+  - When a frame fails, or its correlation is below `RETRY_BELOW_CORRELATION`, it is aligned again: first with rotation + translation (`RETRY_WITH_EUCLIDEAN_PREALIGN`), then with the full model from there. The best result is kept.
+- **Plausibility checks, giving the `status` column:**
+  - `ok`, `low_correlation`, `ecc_failed`;
+  - `rejected_tilt` (> `MAX_TILT_DEG = 45`);
+  - `rejected_scale` (outside `MIN_SCALE = 0.8` - `MAX_SCALE = 1.25`);
+  - `rejected_flip`;
+  - `rejected_outside` (the part was found outside the search area).
+- **ECC settings that differ from `video_angle_sync.py`:**
+  - `ECC_GAUSS_FILTER_SIZE = 1` (no smoothing), instead of 5. In the synthetic test, with the mask, OpenCV's ECC plus smoothing made the part look ~4 % too big in affine / homography (a fake 12° tilt, and 3-4x slower).
+  - `ECC_MAX_ITERATIONS = 50` instead of 30. In the synthetic test, 30 and 100 iterations gave the same angle.
+- **Sign:** `POSITIVE_ANGLE_DIRECTION = "left"`, same convention as 11.5. Left and right bending are both handled, also within one run (each position separately, detection on |angle|).
+
+### 12.3 Testing status and caveats
+
+- Tested by Claude **only on synthetic videos** (the numbers above). Not yet run on real videos: no `_homography` output exists in `joint_tests/`.
+- The homography has more freedom than rotation + translation, so it is more sensitive to what is inside the outline. The checkerboard band around the part can pull it: try `MASK_DILATE_PX` 0-2 if many frames are rejected, or use a plain matte background (10.7).
+
+## 13. Analysis notebook: `results_analysis.ipynb`
+
+### 13.1 Purpose and usage
+
+Jupyter notebook comparing **1-DOF** runs after `video_angle_sync.py` (commit 2ae9927).
+- **Reads**, from each run folder in `JOINT_TESTS_DIR` listed in `RESULTS`: `force_angle.csv`, `joint_angles.csv`, `sync_summary.csv`.
+- **Optional legend names:** `LABELS`.
+- **Phases:** added from `motor_stopped`, per position:
+  - `outbound`: before the first True;
+  - `hold`: True;
+  - `return`: after the last True.
+
+Each plotting cell has its own settings at the top. With `SAVE_FIGURES = True`, figures are saved one file per figure in `FIGURES_DIR/<plot type>/` (default `analysis_figures/`, not git-ignored).
+
+### 13.2 Force conversion (cell 3)
+
+Bench with the **force sensor module**: the string is deflected by the load cell, at angle theta on each side.
+- `F_L [N] = raw_value / LOAD_CELL_CONVERSION / 1000 * GRAVITY`, with `LOAD_CELL_CONVERSION = -700` raw per **gram** (user's calibration) and `GRAVITY = 9.81`.
+- `F_T [N] = F_L / (2 cos STRING_ANGLE_DEG)`, with `STRING_ANGLE_DEG = 80`, so F_T ≈ 2.88 x F_L.
+
+Written in each run folder (the originals are not modified, and these files are rewritten at each run of the cell):
+- `force_angle_converted.csv`: all columns of `force_angle.csv` + `load_cell_force_FL_N` + `string_force_FT_N`;
+- `force_conversion.json`: the parameters used.
+
+A summary table is shown per result and position: max angle, median hold angle, max F_L / F_T, sync method and offset, frames OK %. **All plots use F_T.**
+
+### 13.3 Plots
+
+| Cell | Plot | Main settings |
+|---|---|---|
+| Sync check | force and angle vs time (twin y-axes), hold shaded, return events; one figure per result and position | `SYNC_RESULTS`, `SYNC_FORCE_MARKERS`, `SYNC_SHADE_HOLD`, `SYNC_SHOW_EVENTS` |
+| Angle vs force | one figure per result; colour = position, line style = phase (`PHASE_STYLE`) | `AF_RESULTS`, `AF_PHASES`, `AF_POSITIONS`, `AF_ONE_FIGURE_PER_POSITION` |
+| Comparison | several results on one figure; colour = result | `COMPARISON_PLOTS`: list of dicts `title`, `results` (folder name or `("folder", [positions])`), `phases` |
+| Force needed to reach an angle | for each target angle, the force at the first sample reaching it (outbound + hold) | `FORCE_AT_ANGLE_PLOTS`, `DEFAULT_TARGET_ANGLES_DEG`, `REACH_METHOD` (`"closest"` / `"interpolate"`), `POSITION_MODE` (`"mean"` with min-max error bars / `"separate"`), `DODGE_DEG`, `CONNECT_POINTS`, `SHOW_TABLES` |
+
+- `ANGLE_ON_X = True`: angle on x, force on y, in the angle/force plots.
+- In "force needed": o = reached; x = never reached, drawn at the max force applied.
+- The load cell gives ~4.5 values/s, so two consecutive samples can be a few degrees apart: check `angle_used_deg` in the tables.
+
+### 13.4 Status
+
+- Default `RESULTS`: `2026-11-18_13-54-01` and `2026-11-30_16-42-26`. `force_angle_converted.csv` exists in both, so the conversion cell has been run on them.
+- The notebook is saved without outputs.
+- It does **not** read the outputs of `limit_test.py` or the `_homography` files (unless `OUTPUT_SUFFIX = ""`).
