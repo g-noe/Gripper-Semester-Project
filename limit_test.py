@@ -6,9 +6,10 @@ The Feetech HLS servo pulls the joint SLOWLY while the camera films it and the l
 (HX711 via Arduino) is read. The angle of the moving part is measured LIVE with the same
 method as video_angle_sync.py: ECC alignment (rotation + translation) of the clicked
 outline of the moving part with the origin image. No homography / out-of-plane correction:
-for joints that bend in the image plane. When the angle stops changing while the force
-keeps increasing, the joint has reached its maximum stroke: the motor stops, waits
-HOLD_AT_LIMIT_S, then goes back to the origin. Force and angle are recorded during the
+for joints that bend in the image plane. When the joint becomes much stiffer than at the
+start of the loading (tangent stiffness dF/dangle >= STIFFNESS_RATIO x the initial
+stiffness), it has reached its maximum stroke: the motor stops, waits HOLD_AT_LIMIT_S,
+then goes back to the origin. Force and angle are recorded during the
 outward AND the return movements, until the origin is reached again.
 
 SEQUENCE
@@ -45,28 +46,37 @@ LIVE ANGLE AND FORCE - ANGLE PAIRS
     * Pairs (limit_test.csv, one line per force value): the angle at the time of the
       force value is interpolated between the two analysed frames around it.
 
-LIMIT DETECTION (only during the outward movement)
-    The limit is reached when, over the last LIMIT_STABLE_FRAMES analysed frames:
-      a) every frame is tracked correctly (status "ok"),
-      b) the angle stays inside LIMIT_ANGLE_MARGIN_DEG (max - min),
-      c) |angle| >= LIMIT_MIN_ANGLE_DEG (at the start the motor only takes up the slack of
-         the string and the angle stays at 0: that must not count),
-      d) if LIMIT_CHECK_FORCE: the string force F_T increased by at least
-         LIMIT_MIN_FORCE_RISE_N over the same time (straight-line fit of the force values):
-         the motor still pulls, but the joint does not move any more.
-    max angle = median angle over these frames (the "plateau").
-    The max angle is REACHED at the first frame from which the angle stays within
-    LIMIT_REACHED_BAND_DEG of the plateau. The force value closest to that time is THE
-    force - angle pair of the max angle (is_max_angle = True in limit_test.csv).
-    The detection itself comes LIMIT_STABLE_FRAMES analysed frames later. The motor keeps
-    pulling meanwhile, so the force still rises: these lines have phase = "limit".
-    The window lasts about LIMIT_STABLE_FRAMES x ANALYSE_EVERY_N_FRAMES / camera fps
-    seconds (printed before the motor starts). While the joint still moves, its angle must
-    change by MORE than LIMIT_ANGLE_MARGIN_DEG during that time, otherwise the limit is
-    detected too early: with a slower motor, use more frames or a smaller margin.
+LIMIT DETECTION: TANGENT STIFFNESS (only during the outward movement)
+    Near the end of its stroke the joint gets much stiffer, but its angle never stops
+    completely (the TPU keeps bending and creeps under load). So the limit is where the
+    stiffness rises, not where the angle stops. All angles below are |angle_deg|.
+    1. Initial stiffness k0 (N/deg): slope of a straight-line fit of F_T vs angle over the
+       force values with INITIAL_FORCE_RANGE_N[0] <= F_T <= INITIAL_FORCE_RANGE_N[1], from
+       the start of the outward movement until F_T first reaches INITIAL_FORCE_RANGE_N[1]
+       (angle at each force time interpolated between the analysed frames). Measured in
+       each test and printed, or fixed with INITIAL_STIFFNESS_N_PER_DEG.
+    2. Tangent stiffness k = dF_T / dangle after each analysed frame, over the last
+       STIFFNESS_WINDOW_S: k = slope of F_T(t) / slope of angle(t) (straight-line fits of
+       the force values and of the "ok" frames of the window). If the angle no longer
+       increases while F_T rises, k = infinite (hard stop). k describes the MIDDLE of the
+       window. A window gives a k only if it starts after F_T reached
+       INITIAL_FORCE_RANGE_N[1], lies fully in the outward movement, holds at least
+       LIMIT_MIN_FRAMES "ok" frames and LIMIT_MIN_FORCE_SAMPLES force values, and F_T rose
+       by at least LIMIT_MIN_FORCE_RISE_N in it (the motor still pulls: a stalled motor or
+       the end of the travel cannot fake a limit).
+    3. Limit: k >= STIFFNESS_RATIO x k0 at every analysed frame for STIFFNESS_CONFIRM_S.
+    The max angle is REACHED at the middle of the first window of that run; max angle =
+    the angle of that window's straight-line fit at that time. The force value closest to
+    that time is THE force - angle pair of the max angle (is_max_angle = True in
+    limit_test.csv). The detection comes about STIFFNESS_WINDOW_S / 2 +
+    STIFFNESS_CONFIRM_S later. The motor keeps pulling meanwhile, so the force still rises:
+    these lines have phase = "limit".
+    The criterion is relative to k0, so the same STIFFNESS_RATIO can be used for different
+    joints. k depends on the loading speed: use the same speed for tests to be compared.
+    MAX_STRING_FORCE_N stops the test if the force reaches it first (force_limit).
 
 STOP REASONS (outward movement; stop_reason in limit_summary.csv)
-    limit_detected   : normal end.
+    limit_detected   : normal end (stiffness criterion).
     force_limit      : F_T >= MAX_STRING_FORCE_N (safety).
     motor_stalled    : the motor no longer turns (MOTOR_TORQUE reached, or blocked).
     travel_end       : MOTOR_TRAVEL_DEG reached without detecting the limit.
@@ -105,10 +115,14 @@ same convention as force_test.py, plus "_limit"), written once the test is over:
                          motor_stopped, raw_value, F_L, F_T, angle_deg (at that time),
                          nearest analysed frame, motor angle, is_max_angle
     limit_frames.csv     one line per analysed frame: time_s, phase, angle_deg, tracking
-                         status, F_T at that time, in_limit_window, is_max_angle
+                         status, F_T at that time, tangent stiffness of the window ENDING
+                         at this frame (stiffness_N_per_deg, stiffness_ratio = k / k0;
+                         "inf" = the angle did not increase), in_limit_window (frames used
+                         by the detection), is_max_angle
     limit_summary.csv    one line: max angle, direction, force at the max angle, stop
-                         reason, times, settings used
-    limit_plot.png       angle vs force with the max angle marked (+ angle and force vs time)
+                         reason, times, k0, stiffness threshold, settings used
+    limit_plot.png       angle vs force with the max angle marked (+ angle, force and
+                         stiffness ratio vs time)
     joint_roi.json       clicked outline (same format as video_angle_sync.py)
     limit_reference.png  origin image with the outline
     limit_tracked.mp4    (optional) the analysed frames with the tracked outline
@@ -120,13 +134,18 @@ TUNING
     * Analysis too slow (warning before the motor starts, lag in the live window): increase
       ANALYSE_EVERY_N_FRAMES, PROCESS_SCALE = 0.5, a smaller TRACK_MARGIN_PX or fewer
       ECC_MAX_ITERATIONS.
-    * Limit detected too early (the joint was still moving): more LIMIT_STABLE_FRAMES, a
-      smaller LIMIT_ANGLE_MARGIN_DEG or a higher LIMIT_MIN_FORCE_RISE_N.
-    * Limit detected late or never: LIMIT_ANGLE_MARGIN_DEG smaller than the noise of the
-      angle (look at angle_deg at the end of the outward movement in limit_frames.csv),
-      fewer LIMIT_STABLE_FRAMES, or the force did not rise enough (console message
-      "angle stable but the force did not rise"; stop_reason motor_stalled = MOTOR_TORQUE
-      too low).
+    * Look at the stiffness panel of limit_plot.png and stiffness_ratio in
+      limit_frames.csv to choose STIFFNESS_RATIO. Runs of 2026-12-10 (1Dof_L10_R20, speed
+      2, 4 s window): k0 = 0.51-0.53 N/deg; 5 x k0 reached at 53-55 deg (F_T 29-33 N,
+      detected at 36-41 N); 6 x k0 not always before 50 N, 8 x k0 only once.
+    * Limit detected too early: higher STIFFNESS_RATIO, longer STIFFNESS_CONFIRM_S, or a
+      longer STIFFNESS_WINDOW_S (less noise, but later detection). The force has a ripple
+      (period ~3 s in the 2026-12-10 runs): keep the window longer than that.
+    * Limit detected late or never (force_limit): lower STIFFNESS_RATIO (the largest ratio
+      reached is printed when the motor stops), or a higher MAX_STRING_FORCE_N. "No
+      initial stiffness" = F_T never reached INITIAL_FORCE_RANGE_N[1], or too few values /
+      too little angle change in INITIAL_FORCE_RANGE_N. stop_reason motor_stalled =
+      MOTOR_TORQUE too low.
     * Tracking problems (status column of limit_frames.csv, limit_tracked.mp4):
       low_correlation = aligned but the image of the part differs from the origin
       (background inside the outline, string, lighting): re-click a tighter outline, or
@@ -219,16 +238,23 @@ MOVE_TIMEOUT_FACTOR = 2.0     # a recorded move times out after FACTOR x its exp
 MOVE_TIMEOUT_EXTRA_S = 30.0   #   + EXTRA_S
 POSITIONING_TIMEOUT_S = 60.0  # timeout of the moves that are not recorded
 
-# --- Limit detection ---
+# --- Limit detection: tangent stiffness (see "LIMIT DETECTION" at the top of the file) ---
 ANALYSE_EVERY_N_FRAMES = 2    # analyse 1 camera frame out of N: 1 = all, 2 = 50 %, 4 = 25 %...
-LIMIT_STABLE_FRAMES = 12      # number of consecutive ANALYSED frames in the window
-LIMIT_ANGLE_MARGIN_DEG = 0.5  # the angle "stays the same": max - min over the window <= this
-LIMIT_MIN_ANGLE_DEG = 5.0     # a plateau closer to 0 than this is ignored (string slack at the start)
-LIMIT_CHECK_FORCE = True      # True: the string force must also rise during the window
-LIMIT_MIN_FORCE_RISE_N = 0.2  # minimum rise of F_T over the window (N), from a line fit
-LIMIT_MIN_FORCE_SAMPLES = 3   # minimum number of force values in the window (load cell ~4.5 /s)
-LIMIT_REACHED_BAND_DEG = 0.15 # the max angle is "reached" at the first frame from which the
-                              # angle stays within this of the plateau
+INITIAL_FORCE_RANGE_N = (2.0, 10.0)  # initial stiffness k0 = slope of a line fit F_T vs angle
+                              # over this F_T range (start of the outward movement)
+INITIAL_STIFFNESS_N_PER_DEG = None  # None = k0 measured in each test; a value (N/deg) = the
+                              # same fixed k0 for every test
+INITIAL_MIN_POINTS = 5        # k0 needs at least this many force values in the range...
+INITIAL_MIN_ANGLE_SPAN_DEG = 2.0  # ... spanning at least this angle
+STIFFNESS_WINDOW_S = 4.0      # tangent stiffness k = dF_T/dangle over the last ... s (line fits
+                              # of F_T(t) and angle(t)). Longer = less noise, later detection.
+                              # Keep it longer than the force ripple (~3 s period)
+STIFFNESS_RATIO = 5.0         # max angle reached when k >= STIFFNESS_RATIO x k0
+STIFFNESS_CONFIRM_S = 1.0     # ... at every analysed frame for this long
+LIMIT_MIN_FORCE_RISE_N = 0.5  # a window gives a k only if F_T rose by at least this in it
+                              # (line fit): the motor must still pull
+LIMIT_MIN_FORCE_SAMPLES = 8   # minimum number of force values in the window (load cell ~4.5 /s)
+LIMIT_MIN_FRAMES = 10         # minimum number of "ok" analysed frames in the window
 MAX_STRING_FORCE_N = 55.0     # safety: stop the outward move if F_T >= this (None = no limit)
 MAX_FAILED_FRAMES_IN_A_ROW = 10  # safety: stop if this many analysed frames in a row are not "ok"
 NO_FRAME_TIMEOUT_S = 2.0      # safety: stop if no camera frame arrives for this long
@@ -324,8 +350,9 @@ ANALYSIS_FINISH_TIMEOUT_S = 120.0  # at the end, wait at most this long for the 
 # --- Plot ---
 PLOT_FORCE = "string"         # "string" = F_T (N), "load_cell" = F_L (N), "raw" = raw value
 PLOT_ANGLE_ON_X = False       # False: force on x, angle on y
-PLOT_TIME_PANELS = True       # also plot angle vs time and force vs time (to check the detection)
-PLOT_FIGSIZE = (12, 5.5)
+PLOT_TIME_PANELS = True       # also plot angle, force and stiffness ratio vs time (to check
+                              # the detection)
+PLOT_FIGSIZE = (12, 7)
 PLOT_DPI = 150
 # ===========================================================================
 
@@ -366,10 +393,24 @@ def check_settings():
         errors.append("MOTOR_TRAVEL_DEG must not be 0")
     if not isinstance(ANALYSE_EVERY_N_FRAMES, int) or ANALYSE_EVERY_N_FRAMES < 1:
         errors.append("ANALYSE_EVERY_N_FRAMES must be an integer >= 1")
-    if not isinstance(LIMIT_STABLE_FRAMES, int) or LIMIT_STABLE_FRAMES < 3:
-        errors.append("LIMIT_STABLE_FRAMES must be an integer >= 3")
-    if not LIMIT_ANGLE_MARGIN_DEG > 0 or not LIMIT_REACHED_BAND_DEG > 0:
-        errors.append("LIMIT_ANGLE_MARGIN_DEG and LIMIT_REACHED_BAND_DEG must be > 0")
+    try:
+        lo, hi = INITIAL_FORCE_RANGE_N
+        if not 0 <= lo < hi:
+            raise ValueError
+    except (TypeError, ValueError):
+        errors.append("INITIAL_FORCE_RANGE_N must be (low, high) with 0 <= low < high")
+    else:
+        if MAX_STRING_FORCE_N is not None and MAX_STRING_FORCE_N <= hi:
+            errors.append("MAX_STRING_FORCE_N must be above INITIAL_FORCE_RANGE_N")
+    if INITIAL_STIFFNESS_N_PER_DEG is not None and not INITIAL_STIFFNESS_N_PER_DEG > 0:
+        errors.append("INITIAL_STIFFNESS_N_PER_DEG must be > 0 or None")
+    if not STIFFNESS_WINDOW_S > 0 or not STIFFNESS_RATIO > 1 or not STIFFNESS_CONFIRM_S >= 0:
+        errors.append("STIFFNESS_WINDOW_S must be > 0, STIFFNESS_RATIO > 1 and "
+                      "STIFFNESS_CONFIRM_S >= 0")
+    for name in ("INITIAL_MIN_POINTS", "LIMIT_MIN_FORCE_SAMPLES", "LIMIT_MIN_FRAMES"):
+        v = globals()[name]
+        if not isinstance(v, int) or v < 2:
+            errors.append(f"{name} must be an integer >= 2")
     if POSITIVE_ANGLE_DIRECTION not in ("left", "right"):
         errors.append('POSITIVE_ANGLE_DIRECTION must be "left" or "right"')
     if PLOT_FORCE not in ("string", "load_cell", "raw"):
@@ -977,35 +1018,23 @@ class PhaseLog:
         with self._lock:
             return self._names[-1] if self._names else ""
 
+    def first(self, name):
+        """Time at which the phase `name` started for the first time (None if never)."""
+        with self._lock:
+            return next((t for t, n in zip(self._t, self._names) if n == name), None)
 
-def force_rise(samples, duration):
-    """Rise of F_T over `duration`, from a straight-line fit of the (time, raw) samples."""
-    if len(samples) < 2:
+
+def line_slope(t, y):
+    """Slope of a straight-line fit y(t); NaN with fewer than 2 points or no time span."""
+    t = np.asarray(t, dtype=np.float64)
+    if len(t) < 2 or t[-1] - t[0] <= 0:
         return float("nan")
-    t = np.array([s[0] for s in samples], dtype=np.float64)
-    if t[-1] - t[0] <= 0:
-        return float("nan")
-    f = forces_from_raw([s[1] for s in samples])[1]
-    slope = np.polyfit(t - t[0], f, 1)[0]
-    return float(slope * duration)
-
-
-def reach_index(results, i_start, i_end, plateau):
-    """Index of the frame where the max angle was reached: start of the run of frames that
-    stay within LIMIT_REACHED_BAND_DEG of the plateau, containing the first such frame of
-    the detection window."""
-    band = LIMIT_REACHED_BAND_DEG
-    k = next((i for i in range(i_start, i_end + 1)
-              if abs(results[i]["angle"] - plateau) <= band), i_start)
-    while (k > 0 and results[k - 1]["ok"]
-           and abs(results[k - 1]["angle"] - plateau) <= band):
-        k -= 1
-    return k
+    return float(np.polyfit(t - t[0], np.asarray(y, dtype=np.float64), 1)[0])
 
 
 class AngleAnalyser(threading.Thread):
     """Takes the analysed frames from the camera queue, measures the angle and checks for
-    the limit after each frame. Results stay in RAM (self.results)."""
+    the limit (tangent stiffness) after each frame. Results stay in RAM (self.results)."""
 
     def __init__(self, tracker, camera, loadcell, phases, zero):
         super().__init__(daemon=True)
@@ -1017,7 +1046,15 @@ class AngleAnalyser(threading.Thread):
         self.results = []             # one dict per analysed frame
         self.limit = None             # dict when the limit is detected
         self.limit_event = threading.Event()
-        self.stable_without_force = None
+        self.k0 = INITIAL_STIFFNESS_N_PER_DEG   # N/deg (None until measured)
+        self.k0_info = None           # how k0 was obtained, or why it could not be
+        self.t_initial_end = None     # time F_T first reached INITIAL_FORCE_RANGE_N[1]
+        self._scan_t = None           # force values scanned up to this time for that
+        self.k_latest = float("nan")  # stiffness of the last window (N/deg)
+        self.ratio_max = float("nan") # largest k / k0 seen
+        self._run = None              # first window of the current run with k >= threshold
+        self._ok_t = []               # time and signed angle of the "ok" frames
+        self._ok_a = []
         self.failed_in_a_row = 0
         self.latest = None            # (frame, result) for the live window
         self.busy_s = 0.0
@@ -1037,7 +1074,8 @@ class AngleAnalyser(threading.Thread):
                 rec = {"index": index, "t": t,
                        "angle": ANGLE_SIGN * r["angle_ccw_deg"] - self.zero if valid else nan,
                        "cc": r["cc"], "ok": r["status"] == "ok", "status": r["status"],
-                       "retried": r["retried"], "W": r["W"] if valid else None, "jpeg": None}
+                       "retried": r["retried"], "W": r["W"] if valid else None, "jpeg": None,
+                       "k": nan}
                 if SAVE_TRACKED_VIDEO:
                     ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY),
                                                            int(TRACKED_VIDEO_JPEG_QUALITY)])
@@ -1045,44 +1083,128 @@ class AngleAnalyser(threading.Thread):
                 self.results.append(rec)      # only this thread appends
                 self.latest = (frame, rec)
                 self.failed_in_a_row = 0 if rec["ok"] else self.failed_in_a_row + 1
-                if self.limit is None:
-                    self._check_limit()
+                if rec["ok"]:
+                    self._ok_t.append(t)
+                    self._ok_a.append(rec["angle"])
+                self._check_limit(rec)        # k kept computed after the detection
                 self.busy_s += time.perf_counter() - t_start
         except Exception as e:
             self.error = e
 
-    def _check_limit(self):
-        n = LIMIT_STABLE_FRAMES
-        if len(self.results) < n:
-            return
-        win = self.results[-n:]
-        if not all(r["ok"] for r in win):
-            return
-        if any(self.phases.at(r["t"]) != "outward" for r in win):
-            return
-        a = np.array([r["angle"] for r in win])
-        if a.max() - a.min() > LIMIT_ANGLE_MARGIN_DEG:
-            return
-        plateau = float(np.median(a))
-        if abs(plateau) < LIMIT_MIN_ANGLE_DEG:
-            return
-        t0, t1 = win[0]["t"], win[-1]["t"]
+    def _forces(self, t0, t1):
+        """(times, F_T) of the force values recorded between t0 and t1."""
         samples = self.loadcell.samples_between(t0, t1)
-        rise = force_rise(samples, t1 - t0)
-        if LIMIT_CHECK_FORCE and (len(samples) < LIMIT_MIN_FORCE_SAMPLES
-                                  or not rise >= LIMIT_MIN_FORCE_RISE_N):
-            if self.stable_without_force is None:
-                self.stable_without_force = {"t": t1, "plateau": plateau, "rise": rise,
-                                             "n_force": len(samples)}
+        t = np.array([s[0] for s in samples], dtype=np.float64)
+        return t, forces_from_raw([s[1] for s in samples])[1]
+
+    def _find_initial_end(self, t1):
+        """Time at which F_T first reached INITIAL_FORCE_RANGE_N[1] (outward), if it has."""
+        t_from = self._scan_t if self._scan_t is not None else self.phases.first("outward")
+        ft, f = self._forces(t_from, t1)
+        above = np.flatnonzero(f >= INITIAL_FORCE_RANGE_N[1])
+        if len(above):
+            self.t_initial_end = float(ft[above[0]])
+        self._scan_t = t1
+
+    def _measure_k0(self):
+        """Initial stiffness: line fit F_T vs |angle| in INITIAL_FORCE_RANGE_N."""
+        lo, hi = INITIAL_FORCE_RANGE_N
+        ft, f = self._forces(self.phases.first("outward"), self.t_initial_end)
+        ok_t = np.array(self._ok_t)
+        ok_a = np.abs(np.array(self._ok_a))
+        m = (f >= lo) & (f <= hi)
+        if len(ok_t) >= 2:
+            m &= (ft >= ok_t[0]) & (ft <= ok_t[-1])    # an "ok" frame on both sides
+        else:
+            m[:] = False
+        a = np.interp(ft[m], ok_t, ok_a) if m.any() else np.array([])
+        span = float(np.ptp(a)) if len(a) else 0.0
+        k0 = np.polyfit(a, f[m], 1)[0] if len(a) >= 2 and span > 0 else float("nan")
+        if len(a) < INITIAL_MIN_POINTS or span < INITIAL_MIN_ANGLE_SPAN_DEG or not k0 > 0:
+            self.k0_info = {"error": (
+                f"{len(a)} force values between {lo} and {hi} N with an angle, angle span "
+                f"{span:.2f} deg, slope {k0:.3f} N/deg (needs >= {INITIAL_MIN_POINTS} values, "
+                f">= {INITIAL_MIN_ANGLE_SPAN_DEG} deg, slope > 0)")}
+            print(f"  WARNING: no initial stiffness k0: {self.k0_info['error']}. The limit "
+                  "cannot be detected in this test (only the safety stops).")
             return
-        i_end = len(self.results) - 1
-        i_start = i_end - n + 1
-        i_reach = reach_index(self.results, i_start, i_end, plateau)
-        self.limit = {"t_detect": t1, "t_reach": self.results[i_reach]["t"],
-                      "plateau": plateau, "range": float(a.max() - a.min()),
-                      "i_window": (i_start, i_end), "i_reach": i_reach,
-                      "force_rise": rise, "n_force": len(samples)}
-        self.limit_event.set()
+        self.k0 = float(k0)
+        self.k0_info = {"n": int(len(a)), "angle_min": float(a.min()),
+                        "angle_max": float(a.max())}
+        print(f"  initial stiffness k0 = {self.k0:.3f} N/deg (F_T {lo}-{hi} N, angle "
+              f"{a.min():.1f}-{a.max():.1f} deg, {len(a)} values); limit when "
+              f"k >= {STIFFNESS_RATIO} x k0 = {STIFFNESS_RATIO * self.k0:.3f} N/deg")
+
+    def _tangent_stiffness(self, t0, t1):
+        """k (N/deg) over [t0, t1] and the signed angle of the line fit at the middle.
+        k = NaN if the window has too few values or F_T did not rise enough."""
+        nan = float("nan")
+        i0 = bisect.bisect_left(self._ok_t, t0)
+        ta = np.array(self._ok_t[i0:])
+        a_signed = np.array(self._ok_a[i0:])
+        ft, f = self._forces(t0, t1)
+        if len(ta) < LIMIT_MIN_FRAMES or len(ft) < LIMIT_MIN_FORCE_SAMPLES:
+            return nan, nan
+        aa = np.abs(a_signed)
+        s_f = line_slope(ft, f)
+        s_a = line_slope(ta, aa)
+        tc = 0.5 * (t0 + t1)
+        sign = 1.0 if np.median(a_signed) >= 0 else -1.0
+        angle_mid = sign * (aa.mean() + s_a * (tc - ta.mean()))
+        if not s_f * (t1 - t0) >= LIMIT_MIN_FORCE_RISE_N:
+            return nan, angle_mid
+        return (s_f / s_a if s_a > 0 else float("inf")), angle_mid
+
+    def _check_limit(self, rec):
+        t1 = rec["t"]
+        if self.phases.at(t1) != "outward":
+            self._run = None
+            return
+        if self.t_initial_end is None:
+            self._find_initial_end(t1)
+            if self.t_initial_end is None:
+                return
+        if self.k0 is None:
+            if self.k0_info is None:
+                self._measure_k0()
+            if self.k0 is None:
+                return
+        t0 = t1 - STIFFNESS_WINDOW_S
+        if t0 < self.t_initial_end or self.phases.at(t0) != "outward":
+            return
+        k, angle_mid = self._tangent_stiffness(t0, t1)
+        rec["k"] = k
+        self.k_latest = k
+        if not math.isnan(k):
+            r = k / self.k0
+            self.ratio_max = r if math.isnan(self.ratio_max) else max(self.ratio_max, r)
+        threshold = STIFFNESS_RATIO * self.k0
+        if not k >= threshold:                      # also NaN
+            self._run = None
+            return
+        if self._run is None:
+            self._run = {"t_first": t1, "t_reach": 0.5 * (t0 + t1), "angle": angle_mid,
+                         "k": k}
+        if self.limit is None and t1 - self._run["t_first"] >= STIFFNESS_CONFIRM_S:
+            run = self._run
+            self.limit = {"t_detect": t1, "t_reach": run["t_reach"],
+                          "max_angle": float(run["angle"]), "k_reach": run["k"],
+                          "k_detect": k, "k0": self.k0, "threshold": threshold,
+                          "t_window_start": run["t_reach"] - 0.5 * STIFFNESS_WINDOW_S}
+            self.limit_event.set()
+
+
+def stiffness_text(analyser):
+    """Short text: k0, or the last tangent stiffness as a ratio of k0."""
+    if analyser.k0 is None:
+        if analyser.k0_info is not None:
+            return "k0: none (no limit detection)"
+        return f"k0: waiting for F_T >= {INITIAL_FORCE_RANGE_N[1]} N"
+    k = analyser.k_latest
+    if math.isnan(k):
+        return f"k0 {analyser.k0:.3f} N/deg"
+    ratio = "inf" if math.isinf(k) else f"{k / analyser.k0:.1f}"
+    return f"k/k0 {ratio} (limit {STIFFNESS_RATIO:g})"
 
 
 class LiveWindow:
@@ -1116,9 +1238,10 @@ class LiveWindow:
                  (10, 22))
         put_text(img, f"F_T {f_txt}  {rec['status']}  lag {now - rec['t']:.2f} s", (10, 44),
                  (255, 255, 255) if rec["ok"] else (0, 0, 255), 0.45)
+        put_text(img, stiffness_text(analyser), (10, 66), scale=0.45)
         if analyser.limit is not None:
-            put_text(img, f"LIMIT DETECTED: max angle {analyser.limit['plateau']:+.2f} deg",
-                     (10, 70), (0, 255, 255), 0.6)
+            put_text(img, f"LIMIT DETECTED: max angle {analyser.limit['max_angle']:+.2f} deg",
+                     (10, 92), (0, 255, 255), 0.6)
         cv2.imshow(self.NAME, img)
         self.opened = True
         key = cv2.waitKey(1)
@@ -1192,7 +1315,8 @@ class LimitTest:
         motor = f"{steps_to_deg(pos - self.origin):+.1f} deg" if pos is not None else "--"
         print(f"  t = {now - self.t0:6.1f} s  {self.phases.current():8s} motor {motor:>11s}  "
               f"angle {angle_text(angle):>22s}  F_T "
-              + (f"{string_force(lv[1]):.2f} N" if lv else "--"))
+              + (f"{string_force(lv[1]):6.2f} N" if lv else "    --")
+              + (f"  {stiffness_text(a)}" if a is not None else ""))
 
     def wait(self, duration):
         """Wait while recording (window, motor position and console kept up to date)."""
@@ -1325,11 +1449,17 @@ class LimitTest:
             print("  WARNING: the analysis is slower than the analysed frame rate: frames "
                   "will be late / dropped. Increase ANALYSE_EVERY_N_FRAMES (or PROCESS_SCALE "
                   "= 0.5, a smaller TRACK_MARGIN_PX).")
-        print(f"Limit window: {LIMIT_STABLE_FRAMES} analysed frames = "
-              f"{LIMIT_STABLE_FRAMES * interval:.2f} s; angle margin "
-              f"{LIMIT_ANGLE_MARGIN_DEG} deg, |angle| >= {LIMIT_MIN_ANGLE_DEG} deg"
-              + (f", F_T rise >= {LIMIT_MIN_FORCE_RISE_N} N" if LIMIT_CHECK_FORCE else "")
-              + ".")
+        n_win = STIFFNESS_WINDOW_S / interval
+        k0_txt = (f"k0 fixed at {INITIAL_STIFFNESS_N_PER_DEG} N/deg"
+                  if INITIAL_STIFFNESS_N_PER_DEG is not None else
+                  f"k0 measured between F_T = {INITIAL_FORCE_RANGE_N[0]} and "
+                  f"{INITIAL_FORCE_RANGE_N[1]} N")
+        print(f"Limit: tangent stiffness over {STIFFNESS_WINDOW_S} s (~{n_win:.0f} analysed "
+              f"frames) >= {STIFFNESS_RATIO} x k0 for {STIFFNESS_CONFIRM_S} s; {k0_txt}.")
+        if n_win < LIMIT_MIN_FRAMES:
+            print(f"  WARNING: the window holds fewer than LIMIT_MIN_FRAMES = "
+                  f"{LIMIT_MIN_FRAMES} analysed frames: the limit can never be detected. "
+                  "Use a longer STIFFNESS_WINDOW_S or a smaller ANALYSE_EVERY_N_FRAMES.")
         a = np.array(raws)
         bad = [s for s in statuses if s != "ok"]
         if bad or not np.all(np.abs(a) <= PRECHECK_MAX_ANGLE_DEG):
@@ -1341,9 +1471,7 @@ class LimitTest:
                 hint = (f"All frames were tracked, but the angle measured at rest varies "
                         f"by {np.nanmax(a) - np.nanmin(a):.2f} deg: noise of the angle "
                         "measurement, or the joint is not completely still. If it really is "
-                        "at rest, run again or raise PRECHECK_MAX_ANGLE_DEG. Noise larger "
-                        f"than LIMIT_ANGLE_MARGIN_DEG ({LIMIT_ANGLE_MARGIN_DEG} deg) also "
-                        "prevents the limit detection.")
+                        "at rest, run again or raise PRECHECK_MAX_ANGLE_DEG.")
             sys.exit(
                 "Check before moving FAILED (joint at rest): statuses "
                 f"{dict(Counter(statuses))}, angles {np.round(a, 2).tolist()} deg "
@@ -1401,17 +1529,22 @@ class LimitTest:
         self.stop_reason = reason
         motor_txt = f" (motor at {steps_to_deg(pos - self.origin):+.1f} deg)" if pos is not None else ""
         print(f"Motor stopped: {reason} at t = {self.t_stop - self.t0:.1f} s{motor_txt}")
-        lim = self.analyser.limit
+        a = self.analyser
+        lim = a.limit
         if lim is not None:
-            print(f"  max angle {angle_text(lim['plateau'])}, reached at t = "
+            print(f"  max angle {angle_text(lim['max_angle'])}, reached at t = "
                   f"{lim['t_reach'] - self.t0:.2f} s, detected at t = "
-                  f"{lim['t_detect'] - self.t0:.2f} s (F_T rise {lim['force_rise']:.2f} N "
-                  "in the window)")
-        elif self.analyser.stable_without_force is not None:
-            s = self.analyser.stable_without_force
-            print(f"  note: the angle was stable at {s['plateau']:+.2f} deg (t = "
-                  f"{s['t'] - self.t0:.1f} s) but the force did not rise (rise "
-                  f"{s['rise']:.2f} N, {s['n_force']} force values in the window)")
+                  f"{lim['t_detect'] - self.t0:.2f} s (k0 {lim['k0']:.3f} N/deg, threshold "
+                  f"{lim['threshold']:.3f} N/deg)")
+        elif a.k0 is None:
+            print("  note: no initial stiffness k0 "
+                  + (f"({a.k0_info['error']})" if a.k0_info is not None else
+                     f"(F_T never reached {INITIAL_FORCE_RANGE_N[1]} N during the outward "
+                     "movement)"))
+        else:
+            ratio = "--" if math.isnan(a.ratio_max) else f"{a.ratio_max:.2f}"
+            print(f"  note: largest stiffness ratio k/k0 = {ratio} (limit at "
+                  f"{STIFFNESS_RATIO}), k0 = {a.k0:.3f} N/deg")
 
         # 6) hold, 7) return (recorded) until the origin
         try:
@@ -1491,11 +1624,12 @@ def build_results(test):
     raw = np.array([s[1] for s in test.force_samples], dtype=np.float64)
     f_l, f_t = forces_from_raw(raw)
 
-    # max angle: detected plateau, otherwise the largest angle before the return
+    # max angle: stiffness criterion, otherwise the largest angle before the return
     if limit is not None:
         confirmed = True
-        max_angle, t_reach, t_detect = limit["plateau"], limit["t_reach"], limit["t_detect"]
-        i_max_frame = limit["i_reach"]
+        max_angle, t_reach, t_detect = limit["max_angle"], limit["t_reach"], limit["t_detect"]
+        i_max_frame = (int(ok_idx[np.argmin(np.abs(ok_t - t_reach))]) if len(ok_idx)
+                       else None)
     else:
         confirmed = False
         t_detect = None
@@ -1548,7 +1682,8 @@ def build_results(test):
             rows[j_max]["phase"] = "limit"    # the max angle pair starts the "limit" phase
 
     # per analysed frame
-    win = limit["i_window"] if limit is not None else (-1, -2)
+    k0 = test.analyser.k0
+    win = (limit["t_window_start"], limit["t_detect"]) if limit is not None else (1.0, 0.0)
     frame_rows = []
     for i, r in enumerate(frames):
         t = r["t"]
@@ -1559,7 +1694,9 @@ def build_results(test):
             "status": r["status"], "retried": r["retried"],
             "string_force_N": float(np.interp(t, ft, f_t)) if inside else nan,
             "raw_value": float(np.interp(t, ft, raw)) if inside else nan,
-            "in_limit_window": win[0] <= i <= win[1], "is_max_angle": i == i_max_frame})
+            "stiffness_N_per_deg": r["k"],
+            "stiffness_ratio": r["k"] / k0 if k0 else nan,
+            "in_limit_window": win[0] <= t <= win[1], "is_max_angle": i == i_max_frame})
 
     def interp_force(t):
         if t is None or len(ft) == 0 or not (ft[0] <= t <= ft[-1]):
@@ -1583,8 +1720,12 @@ def build_results(test):
         "angle_at_max_angle_pair_deg": m["angle_deg"] if m else nan,
         "limit_detected_time_s": t_detect - t0 if t_detect is not None else nan,
         "string_force_at_detection_N": interp_force(t_detect),
-        "force_rise_in_window_N": limit["force_rise"] if limit else nan,
-        "angle_range_in_window_deg": limit["range"] if limit else nan,
+        "initial_stiffness_N_per_deg": k0 if k0 is not None else nan,
+        "initial_stiffness_source": ("fixed" if INITIAL_STIFFNESS_N_PER_DEG is not None
+                                     else "measured" if k0 is not None else "none"),
+        "stiffness_threshold_N_per_deg": STIFFNESS_RATIO * k0 if k0 is not None else nan,
+        "stiffness_at_max_angle_N_per_deg": limit["k_reach"] if limit else nan,
+        "largest_stiffness_ratio": test.analyser.ratio_max,
         "motor_stop_time_s": t_stop - t0 if t_stop is not None else nan,
         "motor_angle_at_stop_deg": motor_deg(t_stop) if t_stop is not None else nan,
         "string_force_at_stop_N": interp_force(t_stop),
@@ -1600,11 +1741,13 @@ def build_results(test):
         "camera_fps": test.camera_fps,
         "analysis_time_per_frame_ms": test.analysis_time_s * 1000.0,
         "analyse_every_n_frames": ANALYSE_EVERY_N_FRAMES,
-        "limit_stable_frames": LIMIT_STABLE_FRAMES,
-        "limit_angle_margin_deg": LIMIT_ANGLE_MARGIN_DEG,
-        "limit_min_angle_deg": LIMIT_MIN_ANGLE_DEG,
-        "limit_check_force": LIMIT_CHECK_FORCE,
+        "initial_force_range_N": f"{INITIAL_FORCE_RANGE_N[0]}-{INITIAL_FORCE_RANGE_N[1]}",
+        "stiffness_window_s": STIFFNESS_WINDOW_S,
+        "stiffness_ratio_setting": STIFFNESS_RATIO,
+        "stiffness_confirm_s": STIFFNESS_CONFIRM_S,
         "limit_min_force_rise_N": LIMIT_MIN_FORCE_RISE_N,
+        "max_string_force_setting_N": MAX_STRING_FORCE_N if MAX_STRING_FORCE_N is not None
+        else "",
         "motor_travel_deg": MOTOR_TRAVEL_DEG,
         "outward_speed": OUTWARD_SPEED,
         "outward_ramp_deg_s": OUTWARD_RAMP_DEG_S if OUTWARD_RAMP_DEG_S is not None else "",
@@ -1642,12 +1785,18 @@ def write_frames_csv(path, frame_rows):
         w = csv.writer(f)
         w.writerow(["frame_index", "time_s", "phase", "angle_deg", "ecc_correlation",
                     "tracking_ok", "status", "retried",
-                    "string_force_N", "raw_value", "in_limit_window", "is_max_angle"])
+                    "string_force_N", "raw_value", "stiffness_N_per_deg", "stiffness_ratio",
+                    "in_limit_window", "is_max_angle"])
+
+        def fmt_k(x):
+            return "inf" if x == float("inf") else fmt(x)
+
         for r in frame_rows:
             w.writerow([r["frame_index"], fmt(r["time_s"]), r["phase"], fmt(r["angle_deg"]),
                         fmt(r["ecc_correlation"]), r["tracking_ok"], r["status"],
                         r["retried"],
                         fmt(r["string_force_N"], 5), fmt(r["raw_value"], 1),
+                        fmt_k(r["stiffness_N_per_deg"]), fmt_k(r["stiffness_ratio"]),
                         r["in_limit_window"], r["is_max_angle"]])
 
 
@@ -1703,10 +1852,11 @@ def save_plot(path, res, run_name):
 
     fig = plt.figure(figsize=PLOT_FIGSIZE if PLOT_TIME_PANELS else (7, 5.5))
     if PLOT_TIME_PANELS:
-        gs = fig.add_gridspec(2, 2, width_ratios=(1.25, 1), wspace=0.28, hspace=0.12)
+        gs = fig.add_gridspec(3, 2, width_ratios=(1.25, 1), wspace=0.28, hspace=0.14)
         ax = fig.add_subplot(gs[:, 0])
         ax_a = fig.add_subplot(gs[0, 1])
         ax_f = fig.add_subplot(gs[1, 1], sharex=ax_a)
+        ax_k = fig.add_subplot(gs[2, 1], sharex=ax_a)
     else:
         ax = fig.add_subplot(111)
 
@@ -1741,6 +1891,20 @@ def save_plot(path, res, run_name):
     if PLOT_TIME_PANELS:
         grouped(ax_a, ft_, fa_, fph, lw=1.5, label=False)
         grouped(ax_f, t, f, ph, lw=1.5, label=False)
+        # stiffness ratio, drawn at the middle of its window ("inf" = above the panel)
+        kr = np.array([r["stiffness_ratio"] for r in frow], dtype=np.float64)
+        kt = ft_ - 0.5 * STIFFNESS_WINDOW_S
+        finite = np.isfinite(kr)
+        grouped(ax_k, kt, np.where(finite, kr, np.nan), fph, lw=1.5, label=False)
+        top = max(STIFFNESS_RATIO * 1.5, np.nanmax(kr[finite]) * 1.05 if finite.any() else 0)
+        ax_k.set_ylim(min(0.0, np.nanmin(kr[finite])) if finite.any() else 0.0, top)
+        inf_t = kt[np.isinf(kr)]
+        if len(inf_t):
+            ax_k.plot(inf_t, np.full(len(inf_t), top), "^", ms=4, color=TEXT2_COLOR,
+                      clip_on=False, label="k infinite")
+        ax_k.axhline(STIFFNESS_RATIO, color=TEXT2_COLOR, lw=0.8, ls="--",
+                     label=f"limit: {STIFFNESS_RATIO:g} x k0")
+        ax_k.legend(loc="upper left", fontsize=7, frameon=False)
         ev = res["events"]
         marks = (("t_reach", "max angle reached", "-", TEXT_COLOR),
                  ("t_detect", "limit detected", "--", TEXT2_COLOR),
@@ -1748,15 +1912,20 @@ def save_plot(path, res, run_name):
         for key, lab, ls, col in marks:
             if ev[key] is None or (key == "t_reach" and not confirmed):
                 continue
-            for k, axis in enumerate((ax_a, ax_f)):
+            for k, axis in enumerate((ax_a, ax_f, ax_k)):
                 axis.axvline(ev[key], color=col, ls=ls, lw=1.0, label=lab if k == 0 else None)
         ax_a.set_ylabel("angle (deg)", color=TEXT_COLOR)
         ax_f.set_ylabel(flabel.split(" (")[0] + ("" if PLOT_FORCE == "raw" else " (N)"),
                         color=TEXT_COLOR)
-        ax_f.set_xlabel("time (s)", color=TEXT_COLOR)
+        k0 = res["summary"]["initial_stiffness_N_per_deg"]
+        ax_k.set_ylabel("k / k0" + (f"\n(k0 {k0:.3f} N/deg)" if math.isfinite(k0) else ""),
+                        color=TEXT_COLOR)
+        ax_k.set_xlabel("time (s)", color=TEXT_COLOR)
         plt.setp(ax_a.get_xticklabels(), visible=False)
+        plt.setp(ax_f.get_xticklabels(), visible=False)
         style(ax_a)
         style(ax_f)
+        style(ax_k)
         if ax_a.get_legend_handles_labels()[0]:
             ax_a.legend(loc="lower left", bbox_to_anchor=(0.0, 1.0), ncol=3, fontsize=8,
                         frameon=False, borderaxespad=0.2)
@@ -1804,7 +1973,7 @@ def save_tracked_video(path, test, res):
                 and ev["t_reach"] <= fr["time_s"] < ev["t_reach"] + 1.0:
             put_text(img, "MAX ANGLE REACHED", (10, 70), (0, 255, 255), 0.7)
         if lim is not None and fr["time_s"] >= ev["t_detect"]:
-            put_text(img, f"limit detected: max angle {lim['plateau']:+.2f} deg", (10, 96),
+            put_text(img, f"limit detected: max angle {lim['max_angle']:+.2f} deg", (10, 96),
                      (0, 255, 255), 0.55)
         writer.write(img)
     if writer is not None:

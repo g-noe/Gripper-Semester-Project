@@ -10,7 +10,11 @@ For each of NUM_POSITIONS positions (equally spaced by ANGLE_STEP_DEG):
     3. the motor stops (motor_stopped = True): values keep being recorded for
        MEASURE_DURATION_S seconds
     4. the motor returns to the origin (motor_stopped = False): values and video
-       are still recorded; both stop as soon as the origin is reached
+       are still recorded; both stop as soon as the origin is reached.
+       The return starts with a "boost": RETURN_BOOST_DURATION_S at
+       RETURN_BOOST_SPEED / RETURN_BOOST_ACC, then the rest of the return at
+       MOTOR_SPEED / MOTOR_ACC. To disable the boost, give it the same speed and
+       acceleration as MOTOR_SPEED / MOTOR_ACC.
     5. at the origin (nothing is moving, nothing is recorded): the CSV is
        written, the video is encoded to video_<position_number>.mp4, then we
        wait ORIGIN_WAIT_S seconds
@@ -66,9 +70,9 @@ MOTOR_PORT = "COM3"          # e.g. "COM67" (Windows), "/dev/ttyUSB0" (Linux)
 LOADCELL_PORT = "COM4"        # Arduino port
 
 # --- Test parameters ---
-NUM_POSITIONS = 18             # X: number of positions
-ANGLE_STEP_DEG = -30.0         # angle between two consecutive positions (deg)
-MEASURE_DURATION_S = 15.0      # how long the load cell is read at each position
+NUM_POSITIONS = 1             # X: number of positions
+ANGLE_STEP_DEG = -400.0         # angle between two consecutive positions (deg)
+MEASURE_DURATION_S = 1.0      # how long the load cell is read at each position
 ORIGIN_WAIT_S = 10.0           # wait at origin before taring
 
 # --- Output ---
@@ -79,9 +83,15 @@ VIDEO_NAME_FORMAT = "video_{}.mp4"   # {} = position number
 # --- Motor settings ---
 MOTOR_ID = 1
 MOTOR_BAUDRATE = 1000000
-MOTOR_SPEED = 10              # speed unit = 0.732 rpm  (60 -> ~43.9 rpm)
-MOTOR_ACC = 10                # acceleration unit = 8.7 deg/s^2
+MOTOR_SPEED = 20              # speed unit = 0.732 rpm  (60 -> ~43.9 rpm)
+MOTOR_ACC = 20                # acceleration unit = 8.7 deg/s^2
 MOTOR_TORQUE = 1000            # goal torque (HLS). Limits the force the motor can apply!
+# Return "boost": when the motor leaves the target to go back to the origin, it first moves
+# at RETURN_BOOST_SPEED / RETURN_BOOST_ACC for RETURN_BOOST_DURATION_S, then at MOTOR_SPEED /
+# MOTOR_ACC for the rest of the return. Same values as MOTOR_SPEED / MOTOR_ACC = disabled.
+RETURN_BOOST_SPEED = 20       # speed unit = 0.732 rpm
+RETURN_BOOST_ACC = 20         # acceleration unit = 8.7 deg/s^2
+RETURN_BOOST_DURATION_S = 1.0 # how long the boost lasts (s)
 STALL_WINDOW_S = 0.3          # motor considered stopped if position changes < STALL_TOL
 STALL_TOL_STEPS = 2           #   over this window (e.g. blocked against the load cell)
 ORIGIN_POS_STEPS = None       # None = use the motor's CURRENT position at launch as origin
@@ -92,7 +102,7 @@ CHECK_POSITION_RANGE = False   # True: stop if a target is outside POSITION_MIN/
 POSITION_MIN_STEPS = 0        # allowed position range (only used if the check is on)
 POSITION_MAX_STEPS = 4095
 PROTOCOL_LIMIT_STEPS = 32767  # the servo command is 15 bits + sign: always enforced
-MOVE_TIMEOUT_S = 15.0         # safety timeout while waiting for a move to end
+MOVE_TIMEOUT_S = 30.0         # safety timeout while waiting for a move to end
 
 # --- Arduino / load cell settings ---
 LOADCELL_BAUDRATE = 115200
@@ -144,6 +154,15 @@ def enable_torque(handler):
         raise RuntimeError(handler.getTxRxResult(res))
 
 
+def send_goal(handler, position, speed, acc):
+    """Send the goal position (steps) with the given speed and acceleration."""
+    res, err = handler.WritePosEx(MOTOR_ID, position, speed, acc, MOTOR_TORQUE)
+    if res != COMM_SUCCESS:
+        raise RuntimeError(handler.getTxRxResult(res))
+    if err != 0:
+        raise RuntimeError(handler.getRxPacketError(err))
+
+
 def move_motor(handler, position):
     """Go to `position` (steps) and block until the motor has stopped.
 
@@ -151,11 +170,7 @@ def move_motor(handler, position):
     its position no longer changes (it may be blocked against the load cell
     before reaching the goal, which is normal in a force test).
     """
-    res, err = handler.WritePosEx(MOTOR_ID, position, MOTOR_SPEED, MOTOR_ACC, MOTOR_TORQUE)
-    if res != COMM_SUCCESS:
-        raise RuntimeError(handler.getTxRxResult(res))
-    if err != 0:
-        raise RuntimeError(handler.getRxPacketError(err))
+    send_goal(handler, position, MOTOR_SPEED, MOTOR_ACC)
 
     time.sleep(0.15)  # let the motor start moving before polling its status
     t0 = time.time()
@@ -176,6 +191,24 @@ def move_motor(handler, position):
         if now - t0 > MOVE_TIMEOUT_S:
             raise TimeoutError(f"Motor did not stop at position {position} in time")
         time.sleep(0.02)
+
+
+def return_to_origin(handler, origin):
+    """Go back to the origin: first RETURN_BOOST_DURATION_S at RETURN_BOOST_SPEED /
+    RETURN_BOOST_ACC (skipped if they equal MOTOR_SPEED / MOTOR_ACC), then the rest of
+    the way at MOTOR_SPEED / MOTOR_ACC. Blocks until the motor has stopped."""
+    boost = (RETURN_BOOST_SPEED != MOTOR_SPEED or RETURN_BOOST_ACC != MOTOR_ACC)
+    if boost and RETURN_BOOST_DURATION_S > 0:
+        send_goal(handler, origin, RETURN_BOOST_SPEED, RETURN_BOOST_ACC)
+        t0 = time.time()
+        time.sleep(min(0.15, RETURN_BOOST_DURATION_S))  # let the motor start moving
+        while time.time() - t0 < RETURN_BOOST_DURATION_S:
+            moving, res, err = handler.ReadMoving(MOTOR_ID)
+            if res == COMM_SUCCESS and moving == 0:
+                break  # origin already reached during the boost
+            time.sleep(0.02)
+    # classic speed / acceleration for the rest of the return
+    move_motor(handler, origin)
 
 
 # --------------------------- Load cell helpers ---------------------------
@@ -445,9 +478,10 @@ def main():
             loadcell.set_motor_stopped(True)
             time.sleep(MEASURE_DURATION_S)
 
-            # Return to the origin: keep recording (motor_stopped = False) until it is reached
+            # Return to the origin (with the boost at the start): keep recording
+            # (motor_stopped = False) until it is reached
             loadcell.set_motor_stopped(False)
-            move_motor(handler, origin)
+            return_to_origin(handler, origin)
             # Motor is back at the origin: stop both recordings (data stays in RAM)
             samples = loadcell.stop_recording()
             frames, stamps = camera.stop_recording() if camera else ([], [])

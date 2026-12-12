@@ -292,7 +292,7 @@ Goal (user's request, 2026-12-10): find the angle at which the joint reaches its
 
 - The outline of the moving part is clicked on a **live camera image before the motor moves**.
 - Only a **fraction of the frames** needs to be analysed (50 %, 25 % or less).
-- Limit = the angle stays inside a small margin for a number of analysed frames, **double-checked by the force**, which keeps rising.
+- Limit (first version): the angle stays inside a small margin for a number of analysed frames, double-checked by the force, which keeps rising. **Replaced on 2026-12-12 by a tangent stiffness criterion** (11.4): the real joint never stops bending (TPU creep), see 11.8.
 - Force and angle are paired by the time the **force value was received** and the time the **raw image was received (before decoding)**.
 - Recording covers the **outward and the return** movement, until the origin is reached again.
 - The CSV marks which force-angle pair is the max angle.
@@ -325,17 +325,21 @@ pip install pyserial opencv-python numpy matplotlib   # not opencv "headless" (n
 
 ### 11.4 Limit detection and stop reasons
 
-The limit is reached (outward movement only) when, over the last `LIMIT_STABLE_FRAMES` analysed frames:
+**Tangent stiffness criterion** (since 2026-12-12; suggestion from someone the user consulted, the user asked for this part only; the force cap and a fixed speed for all tests were already in place). Outward movement only; all angles are |angle|:
 
-1. every frame is `ok`;
-2. max - min of the angle <= `LIMIT_ANGLE_MARGIN_DEG`;
-3. |median| >= `LIMIT_MIN_ANGLE_DEG` (at the start the motor only takes up the string slack and the angle stays at 0);
-4. if `LIMIT_CHECK_FORCE`: the F_T rise over the window (line-fit slope x window duration, at least `LIMIT_MIN_FORCE_SAMPLES` values) >= `LIMIT_MIN_FORCE_RISE_N`.
+1. **Initial stiffness k0 (N/deg):** straight-line fit of F_T vs angle over the force values with `INITIAL_FORCE_RANGE_N = (2, 10)` N, from the start of the outward move until F_T first reaches 10 N. The angle at each force time is interpolated from the `ok` frames. It needs `INITIAL_MIN_POINTS` values over `INITIAL_MIN_ANGLE_SPAN_DEG`, otherwise a warning: no limit detection in that test. It is printed live. `INITIAL_STIFFNESS_N_PER_DEG` (None) can fix k0 for all tests.
+2. **Tangent stiffness k = dF_T/dangle** after each analysed frame, over the last `STIFFNESS_WINDOW_S = 4` s: line-fit slope of F_T(t) / line-fit slope of angle(t). k = infinite if the angle no longer increases while F_T rises (hard stop). k describes the middle of the window. A window gives a k only if:
+   - it starts after F_T reached 10 N and lies fully in `outward`;
+   - it holds >= `LIMIT_MIN_FRAMES` `ok` frames and >= `LIMIT_MIN_FORCE_SAMPLES` force values;
+   - F_T rose by >= `LIMIT_MIN_FORCE_RISE_N` in it. So the motor must still pull: a stall or the end of the travel cannot fake a limit, which is what happened with the old criterion in run 18-56-15, see 11.8.
+3. **Limit:** k >= `STIFFNESS_RATIO` (5) x k0 at every analysed frame for `STIFFNESS_CONFIRM_S` (1 s).
 
-- **Max angle** = median of the window. It is **reached** at the first frame of the run that stays within `LIMIT_REACHED_BAND_DEG` of it. The force value nearest that time gets `is_max_angle = True`. Rows from that time to the motor stop get phase `limit`.
-- **Window duration** ≈ `LIMIT_STABLE_FRAMES x ANALYSE_EVERY_N_FRAMES / fps` (≈ 1.9 s with 16 frames, 1 in 2 analysed, at the real ~16.6 fps). While the joint still moves, it must turn more than the margin in that time, otherwise the limit is detected too early. Change these values together with the speed.
+- **Max angle:** the line-fit angle at the middle of the first window of that run (`t_reach`). The force value nearest that time gets `is_max_angle = True`. Rows from `t_reach` to the motor stop get phase `limit`. The detection comes ≈ window/2 + confirm (≈ 3 s) later, while the motor keeps pulling.
+- **Relative criterion:** the same ratio can be used for different joints. k depends on the loading speed, so keep it fixed across tests.
+- **Hard stop:** with a sharp corner (simulator), the max angle comes out slightly before the corner (28.2° for a stop at 30° with a 2 s window), because the window straddles the corner.
+- k keeps being computed after the detection, until the motor stops (CSV and plot). The live window and the console show k/k0.
 - **Stop reasons** (`stop_reason` in `limit_summary.csv`): `limit_detected` (normal), `force_limit` (F_T >= `MAX_STRING_FORCE_N`), `motor_stalled` (`MOTOR_TORQUE` reached or blocked), `travel_end` (`MOTOR_TRAVEL_DEG` reached), `tracking_lost` (`MAX_FAILED_FRAMES_IN_A_ROW` frames not `ok`), `no_camera_frames` (`NO_FRAME_TIMEOUT_S`), `analysis_error`, `timeout`, `user_stop`.
-- **Not confirmed:** the max angle saved is the largest |angle| measured (outward + hold), `limit_confirmed = False`, and the plot title says "NOT confirmed (reason)". If the angle was stable but the force did not rise, the console says so.
+- **Not confirmed:** the max angle saved is the largest |angle| measured (outward + hold), `limit_confirmed = False`, and the plot title says "NOT confirmed (reason)". At the stop the console prints the largest k/k0 reached, or why there was no k0.
 
 ### 11.5 Forces and angle sign
 
@@ -349,9 +353,9 @@ Folder `<BASE_OUTPUT_DIR>/YYYY-MM-DD_HH-MM-SS_limit/` (launch time), written aft
 | File | Content |
 |---|---|
 | `limit_test.csv` | one row per load cell value (outward + return): `sample_index, time_s, phase, motor_stopped, raw_value, load_cell_force_N, string_force_N, angle_deg, frame_index, frame_time_s, frame_time_diff_s, motor_angle_deg, is_max_angle` |
-| `limit_frames.csv` | one row per analysed frame: `frame_index, time_s, phase, angle_deg, ecc_correlation, tracking_ok, status, retried, string_force_N, raw_value, in_limit_window, is_max_angle` |
-| `limit_summary.csv` | one row: `stop_reason`, `limit_confirmed`, `max_angle_deg`, `bend_direction`, times and forces at the max / at the detection / at the stop, largest values, rates, frames dropped, settings used |
-| `limit_plot.png` | left: angle vs F_T by phase group (outward, at the limit, return), dashed line + marker at the max angle (filled = confirmed, hollow = not). Right: angle vs time and force vs time with lines at max reached / limit detected / motor stopped |
+| `limit_frames.csv` | one row per analysed frame: `frame_index, time_s, phase, angle_deg, ecc_correlation, tracking_ok, status, retried, string_force_N, raw_value, stiffness_N_per_deg, stiffness_ratio, in_limit_window, is_max_angle`. The stiffness is that of the window ENDING at the frame; `inf` = the angle did not increase. `in_limit_window` = from the start of the first window above the threshold to the detection |
+| `limit_summary.csv` | one row: `stop_reason`, `limit_confirmed`, `max_angle_deg`, `bend_direction`, times and forces at the max / at the detection / at the stop, `initial_stiffness_N_per_deg` (+ source measured/fixed/none), `stiffness_threshold_N_per_deg`, `stiffness_at_max_angle_N_per_deg`, `largest_stiffness_ratio`, largest values, rates, frames dropped, settings used |
+| `limit_plot.png` | left: angle vs F_T by phase group (outward, at the limit, return), dashed line + marker at the max angle (filled = confirmed, hollow = not). Right: angle, force and k/k0 vs time (k/k0 drawn at the middle of its window, dashed line at `STIFFNESS_RATIO`, triangles at the top = infinite) with lines at max reached / limit detected / motor stopped. `PLOT_FIGSIZE = (12, 7)` |
 | `limit_tracked.mp4` | analysed frames with the tracked outline, "MAX ANGLE REACHED" and "limit detected" overlays (`SAVE_TRACKED_VIDEO`; frames kept in RAM as JPEG) |
 | `joint_roi.json`, `limit_reference.png` | clicked outline (same format as 10.1) and the origin image with it |
 
@@ -361,7 +365,7 @@ Folder `<BASE_OUTPUT_DIR>/YYYY-MM-DD_HH-MM-SS_limit/` (launch time), written aft
 
 - Movement: `MOTOR_TRAVEL_DEG = -650` (user; was -450), `OUTWARD_SPEED = 2` (user; was 1), `OUTWARD_RAMP_DEG_S = None`, `RAMP_SERVO_SPEED = 10`, `RETURN_SPEED = 1`, `RETURN_RAMP_DEG_S = None`, `HOLD_AT_LIMIT_S = 2`, `PRE_ROLL_S = 1`, `POST_ROLL_S = 0.5`, `POSITIONING_SPEED = 10`. Speed 1 = 0.732 rpm = 4.39 deg/s of the motor, the slowest the servo can do. **Speed 0 = full speed on Feetech servos, refused by the script.** Slower still: a ramp (`OUTWARD_RAMP_DEG_S`, deg/s of the motor) moves the goal forward in small steps every `MOTOR_POLL_PERIOD_S` (slightly jerky).
 - Motor and safety: same motor settings as `force_test.py` (`MOTOR_ACC = 10`, `MOTOR_TORQUE = 1000`, origin, range checks); `ARRIVAL_TOL_STEPS = 5`; stall `STALL_WINDOW_S = 1.0` / `STALL_TOL_STEPS = 3` (window made longer automatically for slow moves); `MOVE_TIMEOUT_FACTOR = 2` + `MOVE_TIMEOUT_EXTRA_S = 30`; `MAX_STRING_FORCE_N = 50` (user; was 40); `MAX_FAILED_FRAMES_IN_A_ROW = 10`; `NO_FRAME_TIMEOUT_S = 2`.
-- Detection: `ANALYSE_EVERY_N_FRAMES = 2`, `LIMIT_STABLE_FRAMES = 16` (user; was 12), `LIMIT_ANGLE_MARGIN_DEG = 0.3`, `LIMIT_MIN_ANGLE_DEG = 5`, `LIMIT_CHECK_FORCE = True`, `LIMIT_MIN_FORCE_RISE_N = 0.2`, `LIMIT_MIN_FORCE_SAMPLES = 3`, `LIMIT_REACHED_BAND_DEG = 0.15`.
+- Detection (2026-12-12, stiffness): `ANALYSE_EVERY_N_FRAMES = 2`, `INITIAL_FORCE_RANGE_N = (2.0, 10.0)`, `INITIAL_STIFFNESS_N_PER_DEG = None`, `INITIAL_MIN_POINTS = 5`, `INITIAL_MIN_ANGLE_SPAN_DEG = 2`, `STIFFNESS_WINDOW_S = 4`, `STIFFNESS_RATIO = 5`, `STIFFNESS_CONFIRM_S = 1`, `LIMIT_MIN_FORCE_RISE_N = 0.5`, `LIMIT_MIN_FORCE_SAMPLES = 8`, `LIMIT_MIN_FRAMES = 10`. The old constants (`LIMIT_STABLE_FRAMES`, `LIMIT_ANGLE_MARGIN_DEG`, `LIMIT_MIN_ANGLE_DEG`, `LIMIT_CHECK_FORCE`, `LIMIT_REACHED_BAND_DEG`) are gone. In the committed file (342b162) the user had `MOTOR_TRAVEL_DEG = -750` and `MAX_STRING_FORCE_N = 55`.
 - Camera: same as `force_test.py` (index 1, DirectShow, 640x480 @ 30 requested) plus `CAMERA_BUFFER_SIZE = 1`, `FRAME_QUEUE_SIZE = 30`, `FRAME_TIME_CORRECTION_S = 0`.
 - Outline / tracking: `ROI_POLYGON = None`, `MASK_DILATE_PX = 4`, `ROI_ZOOM = 2`, `PRECHECK_MAX_ANGLE_DEG = 0.5`, `PROCESS_SCALE = 1.0`, `ECC_GAUSS_FILTER_SIZE = 5`, `ECC_MIN_CORRELATION = 0.6`, `USE_MOTION_PREDICTION = True`.
 - Plot: `PLOT_FORCE = "string"` (or `"load_cell"`, `"raw"`), `PLOT_ANGLE_ON_X = False`, `PLOT_TIME_PANELS = True`.
@@ -372,8 +376,19 @@ Folder `<BASE_OUTPUT_DIR>/YYYY-MM-DD_HH-MM-SS_limit/` (launch time), written aft
 - **First real run (2026-12-10), stopped at the pre-check (the motor did not move):**
   - **Bug, fixed:** "692488.4 fps measured", "every 0 ms", "limit window = 0.00 s" and a false "analysis too slow" warning. Cause: with DirectShow `grab()` does not wait, so the camera loop spun ~10^5-10^6 times per second, the frame times were taken before the image arrived (up to one frame early), every real frame was analysed instead of 1 in N, and the spinning loop slowed the other threads (in the simulator: analysis 8 -> 64 ms per frame). Fixed as described in 11.3; a warning is now printed if the measured fps is impossible.
   - **Pre-check failure:** all 5 frames `ok`, but the angles at rest were 0.01, 0.03, -0.2, 0.29, 0.54° (> `PRECHECK_MAX_ANGLE_DEG = 0.5`). Not caused by `LIMIT_STABLE_FRAMES` (only used while moving). The earlier `video_angle_sync.py` results show the same thing: in position 1 (sometimes 2) the angle at rest jumps by about ±0.2° from frame to frame, while later positions stay within ~±0.05°. Cause not identified: something changing in the first minute after the camera opens, or the joint settling. The pre-check always runs in that phase. The failure message now says when all frames were tracked and only the angle varies.
-  - Open problem: noise of that size is close to or above `LIMIT_ANGLE_MARGIN_DEG = 0.3` (max - min over 16 frames), which would delay or prevent the limit detection. Changes proposed to the user (not decided yet): a detection based on the change of a straight-line fit over the window (much less sensitive to frame-to-frame jitter), or waiting for the image to settle before taking the origin image.
-- To check on the first real run: the analysis time per frame on the real PC (printed at the pre-check), the angle noise at the end of the outward move vs the 0.3° margin, and the window length vs the speed. In the 2026-12-07 run the joint turned about 0.1° per motor degree, i.e. ≈ 0.45 deg/s at speed 1; with the user's speed 2 and 16 frames, ≈ 1.7° per 1.9 s window, well above the margin.
+- **Real runs with the old angle-plateau criterion (2026-12-10).** Kept in `joint_tests/1Dof_L10_R20_limit_1..3` (18-56-15, 19-28-29, 19-31-52), plus three earlier runs not kept.
+  - All at speed 2, 100 % frames ok. The angle noise while moving is only 0.05-0.07° (std about a line fit).
+  - **The joint never stops bending:** still 0.7-0.9 °/s above 40 N, i.e. 1-1.4° per 16-frame window vs a 0.3-0.5° margin. The plateau criterion could not fire: most runs ended on `force_limit` at 58-61°.
+  - The one early `limit_detected` (18-56-15) was the motor reaching `MOTOR_TRAVEL_DEG = -650`, not the joint.
+  - Likely TPU creep, i.e. a stiffening, not a hard stop. Hence the stiffness criterion.
+- **Data behind the stiffness defaults** (replay of the 3 kept runs through the new `AngleAnalyser`, `build_results` and `save_plot`):
+  - The F_T vs angle stiffness is ≈ 0.6 N/deg at 0-5 N, ≈ 0.4-0.5 N/deg at 10-25 N, then rises fast above ~25 N / 50°.
+  - k0 (2-10 N) = 0.530, 0.526 and 0.508 N/deg.
+  - With 4 s / 5x / 1 s: max angle 54.65, 54.42 and 53.25° at F_T 33.1, 30.9 and 28.8 N, detected at 41.2, 36.4 and 35.6 N.
+  - 6x k0 is not always reached before 50 N, 8x only once. A 6 s window gives similar angles but detects later (42-44 N).
+  - The F_T signal has a **ripple of ~±0.5-1 N with a ~3 s period**, which grows with the force. 2 s windows even give negative dF/dt, so the window must be longer than ~3 s.
+  - In the simulator (hard stop at 30°): detection OK. A full run where F_T only reaches 10 N after the hard stop ends correctly with `motor_stalled`.
+- **Not yet run on the real setup with the stiffness criterion.**
 - The 2026-12-07 run reached about 29 N of string force; `MAX_STRING_FORCE_N` was set to 40 above it (the user raised it to 50).
 - An outline on a **fixed** part tracks at 0° forever: the limit is never detected, and only the force limit, the stall detection or `MOTOR_TORQUE` stops the pull.
 - All force checks assume F_T rises when the string pulls (sign of `LOAD_CELL_CONVERSION`).
