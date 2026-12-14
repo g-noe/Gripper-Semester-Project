@@ -16,9 +16,10 @@ SEQUENCE
     1. Open the motor, the load cell and the camera, go to the origin (nothing recorded).
     2. A live camera image (average of REFERENCE_NUM_FRAMES frames) is shown: click the
        outline of the moving part, as in video_angle_sync.py. Nothing moves before that.
-    3. Check: a few new live frames are tracked. The joint is at rest, so the angle must
-       be ~0 and the tracking OK, otherwise the test stops before moving. The angle zero
-       is set there. The analysis time per frame is printed.
+    3. Check: a few new live frames are tracked. The joint is at rest, so the tracking must
+       be OK, the angles must agree with each other (PRECHECK_MAX_SPREAD_DEG) and stay
+       close to the origin image (PRECHECK_MAX_OFFSET_DEG), otherwise the test stops before
+       moving. The angle zero is set there. The analysis time per frame is printed.
     4. Tare (confirmed by the Arduino).
     5. Recording starts (load cell + live angle), PRE_ROLL_S at rest, then the motor turns
        SLOWLY by up to MOTOR_TRAVEL_DEG (outward movement).
@@ -194,7 +195,7 @@ MOTOR_PORT = "COM3"
 LOADCELL_PORT = "COM4"
 
 # --- Outward movement (slow) ---
-MOTOR_TRAVEL_DEG = -750.0     # largest rotation of the MOTOR from the origin (deg). The sign
+MOTOR_TRAVEL_DEG = -800.0     # largest rotation of the MOTOR from the origin (deg). The sign
                               # gives the direction (as ANGLE_STEP_DEG in force_test.py). The
                               # motor stops before if the limit is detected: this is only the
                               # end of the travel if nothing is detected.
@@ -255,12 +256,12 @@ LIMIT_MIN_FORCE_RISE_N = 0.5  # a window gives a k only if F_T rose by at least 
                               # (line fit): the motor must still pull
 LIMIT_MIN_FORCE_SAMPLES = 8   # minimum number of force values in the window (load cell ~4.5 /s)
 LIMIT_MIN_FRAMES = 10         # minimum number of "ok" analysed frames in the window
-MAX_STRING_FORCE_N = 55.0     # safety: stop the outward move if F_T >= this (None = no limit)
-MAX_FAILED_FRAMES_IN_A_ROW = 10  # safety: stop if this many analysed frames in a row are not "ok"
+MAX_STRING_FORCE_N = 50.0     # safety: stop the outward move if F_T >= this (None = no limit)
+MAX_FAILED_FRAMES_IN_A_ROW = 30  # safety: stop if this many analysed frames in a row are not "ok"
 NO_FRAME_TIMEOUT_S = 2.0      # safety: stop if no camera frame arrives for this long
 NEGATIVE_FORCE_WARNING_N = 1.0  # warn once if F_T < -this (sign of LOAD_CELL_CONVERSION wrong?)
 
-# --- Load cell conversion (same values as results_analysis.ipynb) ---
+# --- Load cell conversion ---
 LOAD_CELL_CONVERSION = -700.0 # raw value per gram
 GRAVITY = 9.81                # m/s^2
 STRING_ANGLE_DEG = 80.0       # theta in F_T = F_L / (2 cos theta)
@@ -293,7 +294,11 @@ MASK_DILATE_PX = 4            # grow the outline by this many pixels (0 = exact,
 ROI_ZOOM = 2                  # zoom of the image when clicking (1 = none, decimals allowed)
 REFERENCE_NUM_FRAMES = 5      # live frames averaged to make the origin image
 PRECHECK_NUM_FRAMES = 5       # live frames tracked before moving (joint at rest)
-PRECHECK_MAX_ANGLE_DEG = 0.5  # they must give |angle| <= this, otherwise the test stops
+PRECHECK_MAX_SPREAD_DEG = 1.0 # max - min of their angles must be <= this (noise / joint moving)
+PRECHECK_MAX_OFFSET_DEG = 2.0 # |median angle| must be <= this (part moved since the origin
+                              # image, or outline on the wrong part). Otherwise the test stops.
+                              # The median becomes the zero (ZERO_ANGLE_AT_START), so a small
+                              # offset does not change the measured angles.
 ZERO_ANGLE_AT_START = True    # True: angle = 0 at rest (median of the pre-check frames)
 
 # --- Sign of the in-plane angle (see "ANGLE SIGN" at the top of the file) ---
@@ -316,7 +321,7 @@ TRACK_MARGIN_PX = 40          # margin (pixels) added around the part to make th
 ECC_MAX_ITERATIONS = 30       # same as video_angle_sync.py
 ECC_EPSILON = 1e-4
 ECC_GAUSS_FILTER_SIZE = 5     # smoothing applied by ECC before aligning (odd number)
-ECC_MIN_CORRELATION = 0.6     # below: status "low_correlation" (not used for the detection
+ECC_MIN_CORRELATION = 0.4     # below: status "low_correlation" (not used for the detection
                               # nor for the force - angle pairs)
 USE_MOTION_PREDICTION = True  # start each frame from a linear extrapolation of the two previous
 RETRY_FROM_LAST_GOOD = True   # if a frame fails (or is below ECC_MIN_CORRELATION) when started
@@ -1462,24 +1467,32 @@ class LimitTest:
                   "Use a longer STIFFNESS_WINDOW_S or a smaller ANALYSE_EVERY_N_FRAMES.")
         a = np.array(raws)
         bad = [s for s in statuses if s != "ok"]
-        if bad or not np.all(np.abs(a) <= PRECHECK_MAX_ANGLE_DEG):
-            if bad:
-                hint = ("Some frames were not tracked correctly: click the outline again "
-                        "(avoid the background / string), check the lighting, or adjust "
-                        "ECC_MIN_CORRELATION / MASK_DILATE_PX.")
-            else:
-                hint = (f"All frames were tracked, but the angle measured at rest varies "
-                        f"by {np.nanmax(a) - np.nanmin(a):.2f} deg: noise of the angle "
-                        "measurement, or the joint is not completely still. If it really is "
-                        "at rest, run again or raise PRECHECK_MAX_ANGLE_DEG.")
+        spread = float(np.nanmax(a) - np.nanmin(a)) if not bad else float("nan")
+        offset = float(np.median(a)) if not bad else float("nan")
+        hint = None
+        if bad:
+            hint = ("Some frames were not tracked correctly: click the outline again "
+                    "(avoid the background / string), check the lighting, or adjust "
+                    "ECC_MIN_CORRELATION / MASK_DILATE_PX.")
+        elif spread > PRECHECK_MAX_SPREAD_DEG:
+            hint = (f"All frames were tracked, but the angle measured at rest varies by "
+                    f"{spread:.2f} deg (max {PRECHECK_MAX_SPREAD_DEG}): noise of the angle "
+                    "measurement, or the joint is not completely still. If it really is at "
+                    "rest, run again or raise PRECHECK_MAX_SPREAD_DEG.")
+        elif abs(offset) > PRECHECK_MAX_OFFSET_DEG:
+            hint = (f"All frames were tracked and agree, but the part is {offset:+.2f} deg "
+                    f"from the origin image (max {PRECHECK_MAX_OFFSET_DEG}): the joint moved "
+                    "after the origin image was taken (still relaxing from a previous test?), "
+                    "or the outline is not on the moving part. Wait and run again, or raise "
+                    "PRECHECK_MAX_OFFSET_DEG.")
+        if hint is not None:
             sys.exit(
                 "Check before moving FAILED (joint at rest): statuses "
-                f"{dict(Counter(statuses))}, angles {np.round(a, 2).tolist()} deg "
-                f"(must be 'ok' and within +/-{PRECHECK_MAX_ANGLE_DEG} deg). {hint} "
+                f"{dict(Counter(statuses))}, angles {np.round(a, 2).tolist()} deg. {hint} "
                 "The motor did not move.")
-        zero = float(np.median(a)) if ZERO_ANGLE_AT_START else 0.0
-        print(f"Check OK: angle at rest {np.median(a):+.3f} deg"
-              + (" (used as zero)." if ZERO_ANGLE_AT_START else "."))
+        zero = offset if ZERO_ANGLE_AT_START else 0.0
+        print(f"Check OK: angle at rest {offset:+.3f} deg, spread {spread:.2f} deg"
+              + (" (median used as zero)." if ZERO_ANGLE_AT_START else "."))
         return zero
 
     # -- sequence --

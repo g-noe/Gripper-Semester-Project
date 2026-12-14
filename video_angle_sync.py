@@ -102,7 +102,7 @@ TRACK_MARGIN_PX = 120       # area searched in each frame = outline bounding box
 ECC_MAX_ITERATIONS = 30
 ECC_EPSILON = 1e-4
 ECC_GAUSS_FILTER_SIZE = 5   # smoothing applied by ECC before aligning (odd number)
-ECC_MIN_CORRELATION = 0.6   # below this, the frame is flagged tracking_ok = False and
+ECC_MIN_CORRELATION = 0.4   # below this, the frame is flagged tracking_ok = False and
                             # is not used for the synchronization / interpolation
 USE_MOTION_PREDICTION = True  # start each frame from a linear extrapolation of the two
                               # previous frames (helps during fast movements)

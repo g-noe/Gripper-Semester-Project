@@ -308,7 +308,7 @@ pip install pyserial opencv-python numpy matplotlib   # not opencv "headless" (n
 
 1. Open the motor, the load cell and the camera; go to the origin (not recorded).
 2. Origin image = average of `REFERENCE_NUM_FRAMES` live frames. Click the outline (same zoomed click window as `video_angle_sync.py`) or use `ROI_POLYGON`. A saved `joint_roi.json` is **not** reused (each run has a new folder): to reuse an outline, paste the points printed in the console into `ROI_POLYGON`.
-3. Pre-check: `PRECHECK_NUM_FRAMES` new frames are tracked at rest. |angle| must be <= `PRECHECK_MAX_ANGLE_DEG` and the tracking OK, otherwise the script exits (`sys.exit`, nothing moves, no folder written). Their median sets the angle zero (`ZERO_ANGLE_AT_START`). The analysis time per frame, the measured camera fps and the detection window duration are printed.
+3. Pre-check: `PRECHECK_NUM_FRAMES` new frames are tracked at rest. The tracking must be OK, their spread (max - min) <= `PRECHECK_MAX_SPREAD_DEG` (1°) and |median| <= `PRECHECK_MAX_OFFSET_DEG` (2°) (since 2026-12-13; before: every |angle| <= `PRECHECK_MAX_ANGLE_DEG = 0.5`, which failed on real runs, see 11.8), otherwise the script exits (`sys.exit`, nothing moves, no folder written). Their median sets the angle zero (`ZERO_ANGLE_AT_START`). The analysis time per frame, the measured camera fps and the detection window duration are printed.
 4. Tare (confirmed by `TARE_DONE`).
 5. Recording starts: phase `rest` for `PRE_ROLL_S`, then the outward move at `OUTWARD_SPEED` (or a ramp at `OUTWARD_RAMP_DEG_S`), up to `MOTOR_TRAVEL_DEG`.
 6. The motor stops (goal = its current position) when the limit is detected or for one of the stop reasons (11.4).
@@ -367,7 +367,7 @@ Folder `<BASE_OUTPUT_DIR>/YYYY-MM-DD_HH-MM-SS_limit/` (launch time), written aft
 - Motor and safety: same motor settings as `force_test.py` (`MOTOR_ACC = 10`, `MOTOR_TORQUE = 1000`, origin, range checks); `ARRIVAL_TOL_STEPS = 5`; stall `STALL_WINDOW_S = 1.0` / `STALL_TOL_STEPS = 3` (window made longer automatically for slow moves); `MOVE_TIMEOUT_FACTOR = 2` + `MOVE_TIMEOUT_EXTRA_S = 30`; `MAX_STRING_FORCE_N = 50` (user; was 40); `MAX_FAILED_FRAMES_IN_A_ROW = 10`; `NO_FRAME_TIMEOUT_S = 2`.
 - Detection (2026-12-12, stiffness): `ANALYSE_EVERY_N_FRAMES = 2`, `INITIAL_FORCE_RANGE_N = (2.0, 10.0)`, `INITIAL_STIFFNESS_N_PER_DEG = None`, `INITIAL_MIN_POINTS = 5`, `INITIAL_MIN_ANGLE_SPAN_DEG = 2`, `STIFFNESS_WINDOW_S = 4`, `STIFFNESS_RATIO = 5`, `STIFFNESS_CONFIRM_S = 1`, `LIMIT_MIN_FORCE_RISE_N = 0.5`, `LIMIT_MIN_FORCE_SAMPLES = 8`, `LIMIT_MIN_FRAMES = 10`. The old constants (`LIMIT_STABLE_FRAMES`, `LIMIT_ANGLE_MARGIN_DEG`, `LIMIT_MIN_ANGLE_DEG`, `LIMIT_CHECK_FORCE`, `LIMIT_REACHED_BAND_DEG`) are gone. In the committed file (342b162) the user had `MOTOR_TRAVEL_DEG = -750` and `MAX_STRING_FORCE_N = 55`.
 - Camera: same as `force_test.py` (index 1, DirectShow, 640x480 @ 30 requested) plus `CAMERA_BUFFER_SIZE = 1`, `FRAME_QUEUE_SIZE = 30`, `FRAME_TIME_CORRECTION_S = 0`.
-- Outline / tracking: `ROI_POLYGON = None`, `MASK_DILATE_PX = 4`, `ROI_ZOOM = 2`, `PRECHECK_MAX_ANGLE_DEG = 0.5`, `PROCESS_SCALE = 1.0`, `ECC_GAUSS_FILTER_SIZE = 5`, `ECC_MIN_CORRELATION = 0.6`, `USE_MOTION_PREDICTION = True`.
+- Outline / tracking: `ROI_POLYGON = None`, `MASK_DILATE_PX = 4`, `ROI_ZOOM = 2`, `PRECHECK_MAX_SPREAD_DEG = 1.0`, `PRECHECK_MAX_OFFSET_DEG = 2.0`, `PROCESS_SCALE = 1.0`, `ECC_GAUSS_FILTER_SIZE = 5`, `ECC_MIN_CORRELATION = 0.6`, `USE_MOTION_PREDICTION = True`.
 - Plot: `PLOT_FORCE = "string"` (or `"load_cell"`, `"raw"`), `PLOT_ANGLE_ON_X = False`, `PLOT_TIME_PANELS = True`.
 
 ### 11.8 Testing status and caveats
@@ -388,6 +388,7 @@ Folder `<BASE_OUTPUT_DIR>/YYYY-MM-DD_HH-MM-SS_limit/` (launch time), written aft
   - 6x k0 is not always reached before 50 N, 8x only once. A 6 s window gives similar angles but detects later (42-44 N).
   - The F_T signal has a **ripple of ~±0.5-1 N with a ~3 s period**, which grows with the force. 2 s windows even give negative dF/dt, so the window must be longer than ~3 s.
   - In the simulator (hard stop at 30°): detection OK. A full run where F_T only reaches 10 N after the hard stop ends correctly with `motor_stalled`.
+- **Second pre-check failure (2026-12-13):** angles 0.31, 0.21, 0.61, 0.41, 0.61° (all `ok`): an offset of ~0.4° from the origin image + ±0.2° scatter within 5 consecutive frames (~0.17 s, too fast to be the joint: measurement noise). The old check tested each |angle| <= 0.5° although the median is used as zero anyway. Replaced by the spread / offset checks (11.2). Not yet run on the hardware.
 - **Not yet run on the real setup with the stiffness criterion.**
 - The 2026-12-07 run reached about 29 N of string force; `MAX_STRING_FORCE_N` was set to 40 above it (the user raised it to 50).
 - An outline on a **fixed** part tracks at 0° forever: the limit is never detected, and only the force limit, the stall detection or `MOTOR_TORQUE` stops the pull.
