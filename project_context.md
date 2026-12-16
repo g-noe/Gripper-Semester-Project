@@ -46,6 +46,12 @@ Repository: git repo `Gripper-Semester-Project` (branch `main`). Layout:
 | `video_angle_sync_homography.py` | Same as `video_angle_sync.py` but tracks with a homography, for joints that also tilt out of the image plane (2-DOF). Output names end in `_homography`. See section 12. |
 | `results_analysis.ipynb` | **Analysis notebook**: force conversion to newtons (F_L, F_T) and angle-force plots of one or several runs. See section 13. |
 | `limit_test.py` | **Live limit test**: slow pull, live angle from the camera, stops at the joint's maximum angle, records force and angle on the way out and back, saves CSVs + plot in a `_limit` folder. See section 11. |
+| `force_test2.py` | Force test with **2 motors and 3 load cells** (+ camera), positions given as a list or a grid. Writes `force_test_2.csv`. Named `force_test_2.py` until the user renamed it on 2026-12-16. See section 14. |
+| `ReadLoadCell2/ReadLoadCell2.ino` | Arduino sketch for 3 HX711s, values tagged with the load cell number, non-blocking. See section 14. |
+| `video_angle_sync2.py` | Same as `video_angle_sync.py`, for a run of `force_test2.py` (reads `force_test_2.csv`, all load cells on one plot). See 14.6. |
+| `results_analysis2.ipynb` | Analysis notebook for `force_test2.py` runs (after `video_angle_sync2.py`): angle vs force per position and load cell, force needed to reach an angle per load cell. Named `results_analysis_2.ipynb` until the user renamed it on 2026-12-16. See 14.7. |
+| `limit_test2.py` | Same live limit test as `limit_test.py`, in ONE direction of the 2-motor bench: `DIRECTION` (left / right / middle) chooses the motor, its turning sign and the load cell read (`ReadLoadCell2.ino`). See section 15. |
+| `video_angle_sync_homography2.py` | Same as `video_angle_sync_homography.py`, for a run of `force_test2.py`. See 14.6. |
 | `scservo_sdk/` | Feetech Python SDK (vendor code, includes `hls.py`). Only the `hls` class and `PortHandler` are used. |
 | `joint_tests/` | Real runs (git-ignored): `2026-11-18_12-13-49/`, `2026-11-18_13-54-01/` (raw: CSV + 3 videos each), `temp/` (a run with all `video_angle_sync.py` outputs). |
 
@@ -175,7 +181,7 @@ Observed in real data: during the hold the force **relaxes** noticeably (e.g. -9
 - **`force_test_old.py` appends to one shared CSV:** unlike `force_test.py`, it has no per-run folder and writes `OUTPUT_CSV` in the current working directory in append mode. Running it twice mixes both runs in the same file with repeated position numbers. Its constants also differ from `force_test.py` (`NUM_POSITIONS = 8`, `ANGLE_STEP_DEG = -45`).
 - **Outdated docstrings:** the module docstring of `force_test.py` says the servo "pushes on a load cell", and `force_test_old.py` says "Feetech ST servo pushes on a load cell". The real setup pulls a string on a flexible joint, and both use the HLS class. Comment-only issue.
 
-## 8. Next step being considered: 2 motors and 3 load cells (discussion only, no code yet)
+## 8. 2 motors and 3 load cells: first discussion (implemented on 2026-12-15, see section 14)
 
 The user will later build a setup with **2 motors daisy-chained** and **3 load cells on the same MCU**.
 
@@ -188,7 +194,7 @@ The user will later build a setup with **2 motors daisy-chained** and **3 load c
 - Python: `LoadCellReader` parses the ID; output one CSV per load cell, or one long CSV with a `load_cell` column. **One common time zero** for all channels and the video. Number of load cells / motors as constants, with loops.
 - Two motors: unique IDs (`change_id` example), enough power supply; SDK has **sync write / sync read**. Main design question: what is a "position" with two motors. `motor_stopped` = both stopped, or one column per motor. Each motor needs its own origin; range checks for both.
 
-**Open questions (not answered yet):** (1) motors simultaneous or sequential? (2) what defines one position number? (3) load cells sampled at the same instant, or same period enough? (4) one CSV per load cell or one long file? (5) what does each load cell measure?
+**Open questions at the time:** (1) motors simultaneous or sequential? (2) what defines one position number? (3) load cells sampled at the same instant, or same period enough? (4) one CSV per load cell or one long file? (5) what does each load cell measure? Questions 1, 2 and 4 are answered by section 14; 3 is left open (both Arduino formats exist); 5 is still unknown.
 
 For the **video side** of 2-DOF joints (moving part tilting out of the image plane), see `video_angle_sync_homography.py` (section 12).
 
@@ -200,8 +206,9 @@ For the **video side** of 2-DOF joints (moving part tilting out of the image pla
 - Keep the acquisition principles: no slow operation during motion or measurement; data buffered in RAM and written at the origin; tare only at the origin, confirmed by the Arduino before the next movement.
 - Keep `force_test_old.py` (no camera) and `force_test.py` (camera) consistent, and keep the CSV columns of 6.7 unless the user asks to change them.
 - `video_angle_sync.py` relies on the output names and timing of `force_test.py` (`video_{n}.mp4`, `force_test.csv`, `VIDEO_PRE_ROLL_S = 1.0`, the True->False transition). If those change, update `video_angle_sync.py` and `video_angle_sync_homography.py` too (`VIDEO_NAME_FORMAT`, `EXPECTED_VIDEO_DELAY_S`, same constants in both).
+- `video_angle_sync2.py` and `video_angle_sync_homography2.py` are copies of the two scripts above with only the CSV reading, the sync event, the plots and the messages changed (14.6). If the angle measurement or the sync detection of the originals is changed, make the same change in the `2` copies. They rely on `force_test2.py`'s `force_test_2.csv` columns, its `phase` names (`back_motor1` / `back_motor2` / `back_both`) and `VIDEO_PRE_ROLL_S`.
 - `results_analysis.ipynb` reads the output names and columns of `video_angle_sync.py` (`force_angle.csv`, `joint_angles.csv`, `sync_summary.csv`) and the `motor_stopped` column of `force_test.csv`. If they change, update the notebook too.
-- `limit_test.py` copies the force conversion of `results_analysis.ipynb` (section 13; `LOAD_CELL_CONVERSION = -700` raw per g, `GRAVITY`, `STRING_ANGLE_DEG = 80`). If the calibration changes, change it in both.
+- `limit_test.py` copies the force conversion of `results_analysis.ipynb` (section 13; `LOAD_CELL_CONVERSION = -700` raw per g, `GRAVITY`, `STRING_ANGLE_DEG = 80`). `limit_test2.py` copies the per-load-cell factors of `results_analysis2.ipynb` (`{1: -715, 2: -700, 3: -730}`). If a calibration changes, change it in the script and the matching notebook.
 - The user asked for **no homography correction** in `limit_test.py`: keep it on in-plane rotation + translation, like `video_angle_sync.py`.
 
 ## 10. Post-processing: `video_angle_sync.py`
@@ -496,3 +503,153 @@ A summary table is shown per result and position: max angle, median hold angle, 
 - Default `RESULTS`: `2026-11-18_13-54-01` and `2026-11-30_16-42-26`. `force_angle_converted.csv` exists in both, so the conversion cell has been run on them.
 - The notebook is saved without outputs.
 - It does **not** read the outputs of `limit_test.py` or the `_homography` files (unless `OUTPUT_SUFFIX = ""`).
+
+## 14. Two motors, three load cells: `force_test2.py` and `ReadLoadCell2.ino`
+
+**Name:** the script was written as `force_test_2.py`. On 2026-12-16 the user renamed it `force_test2.py` (and `results_analysis_2.ipynb` to `results_analysis2.ipynb`). This followed a mix-up about a separate single-direction force test, which the user then deleted. Only the file name changed: the output CSV is still `force_test_2.csv` (`OUTPUT_CSV`), so `video_angle_sync2.py`, `video_angle_sync_homography2.py` and the notebook still read the runs as before. The docstrings, comments and messages of those scripts, of `limit_test2.py` and of `ReadLoadCell2.ino` were updated to the new name the same day (text only, no code change).
+
+Written on 2026-12-15 at the user's request. Only tested by Claude against simulated motors and a simulated Arduino (camera off); **not yet run on the hardware**, and the sketch was not compiled (no Arduino toolchain on the PC used).
+
+### 14.1 Hardware assumptions
+
+- Two HLS servos daisy-chained on `MOTOR_PORT`, IDs `MOTOR1_ID = 1`, `MOTOR2_ID = 2`. **Motor 1** moves the joint in one direction; **motor 2** in two directions (positive and negative targets). Each motor has its own speed, acceleration and torque (`MOTOR1_SPEED`, `MOTOR1_ACC`, `MOTOR1_TORQUE`, `MOTOR2_...`; split at the user's request on 2026-12-15). The stall detection settings are shared. `move_motors` takes `{motor number: steps}` and looks up the ID and settings itself.
+- Three HX711s on one Arduino, each with its **own DOUT and SCK pins**: load cell 1 keeps 41 / 40; 2 and 3 are placeholders (43 / 42, 45 / 44) to adapt to the wiring.
+
+### 14.2 `ReadLoadCell2/ReadLoadCell2.ino`
+
+- In its own folder (the Arduino IDE needs folder name = sketch name).
+- Non-blocking: when an HX711 is ready, one reading is added to its sum; after `NUM_AVERAGE = 20` readings, `sum / 20 - offset` is sent (same as `get_value(20)` of the current `ReadLoadCell.ino`, which the user changed from `get_value(5)` + `delay(100)` to `get_value(20)` + `delay(10)`). The load cells do not wait for each other.
+- `SEND_MODE`:
+  - `SEND_EACH` (default): `Value <n>: <raw>` as soon as load cell n has a value;
+  - `SEND_ALL`: `Values: <raw1> <raw2> <raw3>` once every load cell has a new value. If one load cell is missing, nothing at all is sent.
+- `T` = tare of all the load cells (`TARE_READINGS = 10`), then `TARE_DONE`. A load cell that does not answer within 1 s is skipped, so `TARE_DONE` always comes. `HX711 <n> not found. Check wiring.` is printed at most once per second per missing load cell.
+
+### 14.3 Positions (`force_test2.py`)
+
+A position = one target per motor, in degrees from that motor's origin (`ORIGIN1_POS_STEPS`, `ORIGIN2_POS_STEPS`; None = position at launch).
+- `CONTROL_METHOD = "list"`: `LIST_MOTOR1_DEG[k]`, `LIST_MOTOR2_DEG[k]` (same length).
+- `CONTROL_METHOD = "grid"`:
+  - `HOLDING_MOTOR` (default 1) holds a target while the other motor (sweeping motor, default 2) goes through all its positions; then it goes one step further.
+  - **Full grid** (user's choice): every combination except both at the origin, so each motor alone is measured too. Example (motor 1: 2 x -30°, motor 2: 1 per side x 20°): (0,+20) (0,-20) (-30,0) (-30,+20) (-30,-20) (-60,0) (-60,+20) (-60,-20).
+  - Motor 1: `MOTOR1_NUM_POSITIONS`, `MOTOR1_ANGLE_STEP_DEG`. Motor 2, symmetric: `MOTOR2_NUM_POSITIONS_PER_SIDE`, `MOTOR2_ANGLE_STEP_DEG` (size only), `MOTOR2_SIDE_ORDER` (`"one_side_then_other"` / `"alternate"`), `MOTOR2_FIRST_SIDE` (`"positive"` / `"negative"`). 0 positions = that motor stays at its origin. For asymmetric motor 2 positions, the user uses the list method.
+
+### 14.4 Sequence per position (user's choice)
+
+Both motors start and end every position at their origin, and the tare is done there, like `force_test.py`:
+- `MOVE_MODE = "one_at_a_time"` (default): `HOLDING_MOTOR` goes out first, then the other motor; hold `MEASURE_DURATION_S`; the other motor comes back first and `HOLDING_MOTOR` last. Also used for the order in the list method.
+- `MOVE_MODE = "together"`: both go out together and come back together. The two `WritePosEx` commands are sent one after the other, ~1 ms apart. The SDK's `SyncWritePosEx` / `RegWritePosEx` + `RegAction` are not used.
+- A motor whose target is its origin does not move.
+- Then, as in `force_test.py`: stop recording, write the CSV + `video_n.mp4`, `ORIGIN_WAIT_S`, tare.
+
+Start-up check: after the first tare, every load cell must send a value within `LOADCELL_CHECK_S = 5` s. Otherwise the script stops (`REQUIRE_ALL_LOAD_CELLS = True`) or warns. After each position it prints the number of values per load cell.
+
+### 14.5 Output
+
+Folder `YYYY-MM-DD_HH-MM-SS/` with `force_test_2.csv` (long format, one row per load cell value, the load cells mixed in time order) and `video_n.mp4`:
+
+```
+position_number,motor1_target_deg,motor2_target_deg,load_cell,raw_value,motor_stopped,phase,time_s
+```
+
+- `phase`: `out_motor1` / `out_motor2` / `out_both`, `hold`, `back_motor2` / `back_motor1` / `back_both`.
+- `motor_stopped` = True only in `hold`, so the True -> False transition still marks the start of the return.
+- `time_s`: since the first value of the position, whatever its load cell. In `SEND_ALL` format, the values of one line share it.
+
+**Not compatible** with `video_angle_sync.py` / `results_analysis.ipynb`. They expect `force_test.csv` with one load cell and no `load_cell` column. The videos are post-processed by `video_angle_sync2.py` / `video_angle_sync_homography2.py` (14.6), then analysed in `results_analysis2.ipynb` (14.7).
+
+### 14.6 Post-processing: `video_angle_sync2.py` and `video_angle_sync_homography2.py`
+
+Written on 2026-12-15 at the user's request. Copies of `video_angle_sync.py` (section 10) and `video_angle_sync_homography.py` (section 12): **the angle measurement and the video-side detection are unchanged** (the user said not to focus on them, and that positive and negative angles are already handled). Same usage: `python video_angle_sync2.py <run_folder>`. Changes:
+- **Input:** `FORCE_CSV_NAME = "force_test_2.csv"`. The script stops with a clear message if a column of `force_test2.py` is missing (e.g. an old `force_test.csv`). The samples of a position, all load cells mixed, are sorted by `time_s`. The load cells are found in the CSV (no constant).
+- **Force-side sync event, `SYNC_FORCE_EVENT`:**
+  - `"motor2_back"` (default): first sample of phase `back_motor2` or `back_both`.
+  - `"motor1_back"`: the same for motor 1.
+  - `"end_of_hold"`: `motor_stopped` True -> False (= the originals).
+  - If the chosen motor has no back phase at a position (its target = origin), the end of the hold is used, and `force_event` says so.
+  - `FORCE_EVENT_TIME` (midpoint / last_true / first_false) now means the last sample before / first sample after the change, whatever their load cell.
+  - **Why:** with `MOVE_MODE = "one_at_a_time"`, the motors come back one after the other. If the camera follows the joint moved by the motor that comes back second, `end_of_hold` matches the video with the wrong motor. The detection is still accepted inside the ±3 s prior window, so the error is silent. Synthetic test: offset 2.575 s instead of 1.05 s.
+  - **Confirmed by the user (2026-12-15):** the in-plane angle seen by the camera is moved by **motor 2** (the motor bending in 2 directions), so the default `motor2_back` is the right setting. With the default `force_test2.py` settings (`HOLDING_MOTOR = 1`, motor 2 back first), `motor2_back` and `end_of_hold` give the same result.
+- **Outputs:** same names as the originals (`joint_angles.csv`, `force_angle.csv`, `sync_summary.csv`; `_homography` suffix for the homography version). They do not collide, because a `force_test2.py` run folder has no `force_test.csv`.
+  - `force_angle.csv`: all columns of `force_test_2.csv` + the video columns, one row per load cell value.
+  - `sync_summary.csv`: extra columns `motor1_target_deg`, `motor2_target_deg`, `force_event`.
+  - **Caution:** `results_analysis.ipynb` pointed at such a folder would mix the load cells. Use `results_analysis2.ipynb` (14.7).
+- **Plots:** `sync_position_n.png` has every load cell on the same y axis (raw values, one colour each, `LOAD_CELL_COLORS`), hold values as dots, the angle on the right axis, and the force and video event lines. The title is `Position n: motor 1 X deg, motor 2 Y deg` on the first line; offset / method (homography: + bend direction and motion model) on the second.
+- **Tracking videos:** line 1 = position + motor targets; line 2 = frame / time / angle. The homography version adds the status line, and `RETURN START` moved down.
+- **Testing status:** tested by Claude only on a synthetic run: 3 positions, 3 load cells at 4 values/s each, staggered; the angle follows motor 2 only; the second position uses the order of `HOLDING_MOTOR = 2`. Results:
+  - Both scripts found the offset (true 1.05 s, found 1.075 s).
+  - The motor 1-only position fell back to the expected delay, as intended.
+  - Not yet run on real videos.
+
+### 14.7 Analysis notebook: `results_analysis2.ipynb`
+
+Written on 2026-12-16 at the user's request ("quick first iteration"). Built from `results_analysis.ipynb` (section 13). It keeps that notebook's look, helper names and settings style. It is saved without outputs.
+
+- **Input:** `force_angle.csv` + `sync_summary.csv` (from `video_angle_sync2.py`) or `force_angle_homography.csv` + `sync_summary_homography.csv` (from `video_angle_sync_homography2.py`, same columns + `bend_direction`). Found automatically in each folder by `find_outputs` (`OUTPUT_VERSIONS`), with no setting; this replaced `OUTPUT_SUFFIX` on 2026-12-16. If a folder has both versions, the one with the most recent `force_angle` file is used. The file and script read are printed for each result. If a column from `force_test_2.csv` is missing, the result is skipped with a message.
+- **Results:** `JOINT_TESTS_DIR = Path(".")`; the runs test1, test2 (from `video_angle_sync2.py`) and test3 (from `video_angle_sync_homography2.py`, 14 positions, motor 1 also moves) are at the repo root, not in `joint_tests/`. The user edits `RESULTS` and the conversion factors in the notebook (e.g. load cell 1 = -715, load cell 3 = -730 raw/g on 2026-12-16).
+- **Phases:** `phase` from `force_test2.py` is kept as `motor_phase`. It is grouped into `phase` = outbound (`out_*`), hold, or return (`back_*`) through `PHASE_GROUPS`.
+- **Bend side:** `hold_angle` = median angle of the hold, per position. Plot settings accept `"positive"` / `"negative"` as positions, meaning a hold angle beyond ±`BEND_SIDE_MIN_DEG` (0.5).
+- **Force conversion:** same formulas as section 13.2, with one value per load cell: `LOAD_CELL_CONVERSION = {1: -700, 2: -700, 3: -700}` and `STRING_ANGLE_DEG = {1: 80, 2: 80, 3: 80}`. These are the 1-DOF bench values, copied as placeholders; **the user must check them** for the 2-motor bench.
+  - `FORCE_TO_PLOT` = `"string"` (F_T) or `"load_cell"` (F_L).
+  - A raw option was dropped: raw values are negative under tension, so "max force applied" would be wrong.
+  - No converted CSV is written.
+  - Summary table: one row per position, with the targets, hold angle, max force of each load cell and sync method.
+- **Plot 1, angle vs force (one figure per result):**
+  - Encoding: colour = position (tab10 by position number, so hiding positions does not change colours); line style + marker = load cell (`LOAD_CELL_STYLE`). Outbound = line, hold = open markers only, return = faded line (`RETURN_ALPHA`). The legend is outside the axes, on the right.
+  - Filters: `AF_POSITIONS` (None / "positive" / "negative" / list) and `AF_LOAD_CELLS`.
+- **Plot 2, force needed to reach an angle:** same algorithm as section 13.3 (`force_to_reach`, closest / interpolate, mean / separate, x = not reached, `DODGE_DEG`), with these changes:
+  - Each series is `(result, load cell, positions)`, and only that load cell's values are used.
+  - `USE_ABS_ANGLE = True` compares |angle| with the target, so both bend sides share one axis.
+  - Default plot: load cell 1 on the "positive" positions vs load cell 3 on the "negative" positions (the user's request to compare directions 1 and 3). It used `test2`, and was switched to `test3` on 2026-12-16.
+  - **Split by motor 1 (added 2026-12-16, user's request):** with `SPLIT_BY_MOTOR1 = True` (default), the positions of each series are grouped by their motor 1 target.
+    - One figure per motor 1 target (test3: 0, -30, -60), sorted by |value|, then one comparison figure with every series x motor 1 target (test3: 6 curves).
+    - Comparison encoding: the series colour (tab10 by entry index) is shaded from light (motor 1 closest to 0, 50 % white mixed in) to full colour (furthest), and `MOTOR1_LINE_STYLES` gives one line style per motor 1 target. Legend labels start with `motor 1 X deg:`.
+    - If there is only one motor 1 value (test1 / test2), there is no comparison figure. Tables (`SHOW_TABLES`) are printed for the per-motor-1 figures only.
+    - `False` = one figure with all the positions, as before.
+    - Code: `resolve_series` (checks the entries, prints SKIPPED once), `build_series(entries, targets, mode, motor1)`, `shade`, `draw_force_at_angle`, `plot_force_at_angle`. The legend uses proxy handles (marker + line style). A plot with no valid series prints "nothing to plot" instead of drawing an empty figure.
+- **Findings on test1 / test2:**
+  - In every position motor 1 = 0. When motor 2 > 0, load cell 1 pulls and the angle is positive; when motor 2 < 0, load cell 3 pulls and the angle is negative. Load cell 2 stays ≈ 0, probably motor 1's direction.
+  - test2 goes to ±150° motor (≈ ±17° joint). Its position 1 (+30°) has a hold angle of only 1.6° (test1: 3.4°), and its sync fell back to the expected delay. Worth checking that video.
+- **User's settings seen on 2026-12-16:** `RESULTS = ["test3"]`, `REACH_METHOD = "interpolate"`, `DODGE_DEG = 0.0`, `SHOW_TABLES = False`.
+- **Known limit:** positions are coloured with tab10 by position number, so with more than 10 positions (test3: 14) positions 11+ reuse the colours of 1+.
+- **Testing status:** Claude ran all the code cells as a script on test1, test2 and test3 (and on a folder with both versions), checked the figures visually, and also ran the other settings (angle on x, separate, interpolate, signed angles, filters, bad series entries). It has not been run inside Jupyter itself.
+
+## 15. Live limit test in one direction of the 2-motor bench: `limit_test2.py`
+
+Written on 2026-12-16. The user wrote the name as "limite_test2"; Claude named it `limit_test2.py` to match `limit_test.py`, and told the user. (A single-direction copy of `force_test.py` was also written that day after a misunderstanding. The user deleted it, so there is **no** one-direction force test; `force_test2.py` is now the 2-motor grid test of section 14.)
+
+- **Purpose:** the same test as `limit_test.py` (section 11): sequence, live ECC angle, tangent-stiffness detection, safety stops, outputs, plot, and all constants (the user said "take the same constants"). The difference: it runs in one direction of the 2-motor / 3-load-cell bench. Another direction = another run.
+- **Made as:** a copy of `limit_test.py` with targeted edits (script in Claude's scratchpad, 28 replacements). Everything not listed below is identical, so a fix to `limit_test.py` must be copied here too.
+- **Choosing the direction:** `DIRECTION = "left" | "right" | "middle"`. `DIRECTIONS` holds `motor_id`, `sign` and `load_cell` for each direction:
+
+  | Direction | Motor ID | Sign | Load cell |
+  |---|---|---|---|
+  | right | 2 | -1 | 3 |
+  | left | 2 | +1 | 1 |
+  | middle | 1 | -1 | 2 |
+
+  - This mapping comes from test1 / test2 / test3. With motor 2 at +, load cell 1 loaded; with motor 2 at -, load cell 3 loaded. Motor 1 pulls with negative angles.
+  - Claude first guessed right = load cell 1 and left = load cell 3. The user swapped them in the file (seen on 2026-12-16), so the table above is the user's choice.
+- **Globals set at start:** `apply_direction()` (called after `check_settings()` at the start of `main`) sets the globals `MOTOR_ID`, `LOAD_CELL` and `TRAVEL_DEG`. The motor helpers use `MOTOR_ID`, as in `limit_test.py`.
+- **Travel:** `MOTOR_TRAVEL_DEG = 800.0`; only its size is used, and the sign comes from the direction (in `limit_test.py` it was -800 with the sign giving the direction).
+- **Settings checks:** `check_settings` also checks `DIRECTION` and its table entry, and `LOADCELL_CHECK_S`.
+- **Motors:** only the motor of the direction gets commands (torque enable, origin = its current position, moves). The other motor gets no command at all.
+- **Load cell:**
+  - Parses both `ReadLoadCell2.ino` formats with `parse_line`, as `force_test2.py` does, and `LoadCellReader` keeps only `LOAD_CELL`. `VALUE_PREFIX` was removed.
+  - **Safety check (new):** after the camera warm-up and before anything moves, the chosen load cell must send a value within `LOADCELL_CHECK_S = 5` s. Otherwise `main` stops with the last Arduino line (e.g. `'Value: -3'` = old `ReadLoadCell.ino` flashed).
+  - Why: in `limit_test.py`, with no load cell value, `outward_monitor` never checks `MAX_STRING_FORCE_N` (`latest()` is None), so the force safety would be silently off.
+- **Force conversion (per load cell since 2026-12-16, user's request):** `LOAD_CELL_CONVERSION = {1: -715.0, 2: -700.0, 3: -730.0}` raw per g, the same values as `results_analysis2.ipynb`. `apply_direction()` sets the global `CONVERSION` = the factor of `LOAD_CELL`, which `forces_from_raw` uses.
+  - `check_settings` stops if `LOAD_CELL_CONVERSION` is not a dict (e.g. the old single `-700`), if a value is 0, or if the direction's load cell has no value.
+  - `CONVERSION` is printed at start (`load cell 3 (-730 raw per g)`) and written as `load_cell_conversion_raw_per_g` in `limit_summary.csv`. The negative-force warning names `LOAD_CELL_CONVERSION[n]`.
+  - `STRING_ANGLE_DEG = 80` is still one value for every load cell (the notebook has one per load cell, all 80).
+  - Tested by Claude in the simulation with a fake Arduino using very different factors (1: -500, 3: -1000). Right (load cell 3) and left (load cell 1) both gave k0 = 0.50 N/deg and a limit at 10 deg, as with one factor; the settings errors were also checked.
+- **Outputs:**
+  - Folder `YYYY-MM-DD_HH-MM-SS_limit_<direction>`. The plot title shows it, because it uses the run name.
+  - `limit_summary.csv` starts with `test_direction`, `motor_id` and `load_cell`; `motor_travel_deg` is signed. `bend_direction` is still the image side ("left" / "right" of the image), which is not the same as `test_direction`.
+- **Camera / middle direction:** the angle is in-plane (euclidean ECC, as `limit_test.py`). In test3, motor 1 alone changed the in-plane angle by < 0.3 deg. With the camera there, the "middle" direction gives no k0, and only the safety stops apply: `MAX_STRING_FORCE_N` 50 N, `motor_stalled`, or `travel_end` at 800 deg. This is written in the docstring; nothing in the code prevents it.
+- **Testing status:** simulated end to end by Claude, with fake motors (IDs 1 and 2), a fake Arduino (both formats + old format), and a fake camera. The fake camera renders a textured part rotating about a pivot; the model has k0 = 0.5 N/deg, a limit at 10 deg, then 10x stiffer. Faster sim settings were used: speed 10, window 1.5 s.
+  - right ("Value n:" format): motor ID 2 to +, only load cell 1 read; k0 = 0.498, limit detected at -10.06 deg.
+  - left ("Values:" format): motor ID 2 to -, load cell 3; k0 = 0.500, limit detected at +10.00 deg.
+  - middle: motor ID 1 to -, load cell 2; the angle is invisible, so there was no k0 and the motor ran to `travel_end`, as expected.
+  - Old firmware: stopped before any motor command.
+  - In every run, the other motor got no command.
+  - Not yet run on the hardware.

@@ -1,7 +1,7 @@
 #include "HX711.h"
 
-const int LOADCELL_DOUT_PIN = 41;  // DAT
-const int LOADCELL_SCK_PIN  = 40;  // CLK
+const int LOADCELL_DOUT_PIN = 43;  // DAT
+const int LOADCELL_SCK_PIN  = 42;  // CLK
 
 HX711 scale;
 
