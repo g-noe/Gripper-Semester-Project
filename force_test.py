@@ -62,7 +62,7 @@ from scservo_sdk.hls import HLS_TORQUE_ENABLE
 
 # ============================ CONSTANTS TO EDIT ============================
 # --- Ports (choose manually) ---
-MOTOR_PORT = "COM3"          # e.g. "COM67" (Windows), "/dev/ttyUSB0" (Linux)
+MOTOR_PORT = "COM5"          # e.g. "COM67" (Windows), "/dev/ttyUSB0" (Linux)
 LOADCELL_PORT = "COM4"        # Arduino port
 
 # --- Test parameters ---

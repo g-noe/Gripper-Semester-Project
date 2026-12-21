@@ -29,7 +29,8 @@ The user wants all important values as **constants at the top of each script**, 
 | Load cell | HX711 amplifier on an **Arduino-type MCU** (`HX711.h` library, `DOUT = pin 41`, `SCK = pin 40`). Connected to the PC by USB serial, 115200 baud. |
 | Camera | **ELP USB8MP02G-L75**: UVC camera (IMX179 sensor, 8 MP, 75° lens), USB 2.0. Controlled directly from Python with OpenCV. Listings quote 3264x2448 @ 15 fps, 1600x1200 @ 20 fps (**unverified**). Currently used at 640x480. |
 | Scene | Camera looks at the joint from the front. Behind the joint: a **black/white checkerboard** (lower part of the image: a brown board). The joint is black, the lattice looks whitish, the string is red and runs down from the tip of the top piece. |
-| PC | Windows (ports like `COM3`, `COM4`). Motor, load cell and camera may share one USB port through a hub (powered hub recommended). |
+| PC | Windows. Motor board on `COM5`, Arduino on `COM4` (2026-12-21). Motor, load cell and camera may share one USB port through a hub (powered hub recommended). |
+| Motor board change (2026-12-21) | `limit_test2.py` failed at its first command (`enable_torque`) with "There is no status packet!" on COM3. The user replaced the motor USB board, which came up as COM5. A read-only ping scan then found ID 1 and ID 2 (model 4618, error byte 0) at 1,000,000 baud. `MOTOR_PORT` was set to `"COM5"` in `force_test.py`, `force_test2.py`, `limit_test.py` and `limit_test2.py` (not in `Other/force_test_old.py`). It is not known whether the old board is broken or whether COM3 had just stopped being the motor board. |
 
 ## 3. Files
 
@@ -579,6 +580,11 @@ Written on 2026-12-15 at the user's request. Copies of `video_angle_sync.py` (se
   - Both scripts found the offset (true 1.05 s, found 1.075 s).
   - The motor 1-only position fell back to the expected delay, as intended.
   - Not yet run on real videos.
+- **Outline precision, `MASK_DILATE_PX` 4 -> 12 (2026-12-21):** in run `2026-12-21_15-00-05`, tracking failed most of the time.
+  - New scene: white paper background (no checkerboard), the moving part is a solid black trapezoid (rigid piece, about x 265–402, y 172–230 in video_1) with no texture inside, and motor 2 goes up to ±400° (joint up to ~34°). The videos are at 16.6 fps.
+  - Claude tested the tracker on videos 1, 2, 11, 19 and 20 with the same outline moved inward or outward. With a 4 px margin, an outline 4–6 px **inside** the black piece fails: euclidean version, video 1 at 1 % of frames OK and video 20 at 7 %. The homography version is worse: 100 % of frames still "OK", but the angle jumps by up to 9° between frames, so the error is silent. Outlines on the edge, up to 25 px outside it, or including the lattice all gave the same angles within ~0.4°.
+  - With `MASK_DILATE_PX = 12`, outlines from 10 px inside to 6 px outside all tracked 100 % of frames, and their angles agreed within 0.15° (euclidean) and 0.1° (homography). Set to 12 in `video_angle_sync2.py`, `video_angle_sync_homography2.py` and `limit_test2.py` only (not the 1-motor originals, which were used with a checkerboard background, where a wide band of static background can pull the tracking).
+  - Advice for clicking: stay on the rigid black piece, and rather a little outside its edge (on the white) than inside.
 
 ### 14.7 Analysis notebook: `results_analysis2.ipynb`
 

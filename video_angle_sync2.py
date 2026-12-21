@@ -97,9 +97,12 @@ ROI_POLYGON = None          # None = use ROI_FILE_NAME if it exists, otherwise c
                             # Or give the points in pixels, e.g.
                             # [(483, 355), (705, 345), (705, 425), (520, 432)]
 REUSE_SAVED_ROI = True      # False = always ask to click the outline again
-MASK_DILATE_PX = 4          # grow the outline by this many pixels so the part's edges
+MASK_DILATE_PX = 12         # grow the outline by this many pixels so the part's edges
                             # (contrast with the background) are used. 0 = exact outline,
                             # negative = shrink it.
+                            # 12 (2026-12-21): the black piece has no texture inside, only
+                            # its edges can be tracked; 12 px still covers them when the
+                            # outline is clicked up to ~10 px inside the piece.
 ROI_ZOOM = 2                # zoom of the image when clicking the outline: 1 = no zoom,
                             # 2 = twice as big, ... (decimals allowed, e.g. 1.5 or 0.5).
                             # Clicks are converted back to video pixels automatically.

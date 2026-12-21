@@ -216,14 +216,14 @@ from scservo_sdk.hls import HLS_TORQUE_ENABLE
 
 # ============================ CONSTANTS TO EDIT ============================
 # --- Ports (choose manually) ---
-MOTOR_PORT = "COM3"           # both motors are daisy-chained on this port
+MOTOR_PORT = "COM5"           # both motors are daisy-chained on this port
 LOADCELL_PORT = "COM4"        # Arduino port (ReadLoadCell2.ino)
 
 # --- Direction tested (one per run) ---
-DIRECTION = "right"           # "left", "right" or "middle" (see DIRECTIONS)
+DIRECTION = "left"           # "left", "right" or "middle" (see DIRECTIONS)
 # For each direction: the motor that pulls (its ID on the bus), the sign of its rotation
 # (+1 or -1: which way the motor turns) and the load cell that measures the force
-# (number sent by ReadLoadCell2.ino: 1 = pins 41/40, 2 = pins 43/42, 3 = pins 45/44).
+# (number sent by ReadLoadCell2.ino: 1 = pins 41/40, 2 = pins 43/42, 3 = pins 45/44 ; not true values).
 # In the runs of force_test2.py, motor 2 (ID 2) at + angles loaded load cell 1 and at
 # - angles load cell 3; motor 1 (ID 1) pulls with - angles. Which side is "left" and
 # which is "right" is a guess: swap them if needed.
@@ -279,7 +279,7 @@ POSITIONING_TIMEOUT_S = 60.0  # timeout of the moves that are not recorded
 
 # --- Limit detection: tangent stiffness (see "LIMIT DETECTION" at the top of the file) ---
 ANALYSE_EVERY_N_FRAMES = 2    # analyse 1 camera frame out of N: 1 = all, 2 = 50 %, 4 = 25 %...
-INITIAL_FORCE_RANGE_N = (2.0, 10.0)  # initial stiffness k0 = slope of a line fit F_T vs angle
+INITIAL_FORCE_RANGE_N = (2.0, 15.0)  # initial stiffness k0 = slope of a line fit F_T vs angle
                               # over this F_T range (start of the outward movement)
 INITIAL_STIFFNESS_N_PER_DEG = None  # None = k0 measured in each test; a value (N/deg) = the
                               # same fixed k0 for every test
@@ -331,7 +331,10 @@ FRAME_TIME_CORRECTION_S = 0.0 # added to every frame time before pairing with th
 ROI_POLYGON = None            # None = click it on a live image at every test. Or the points in
                               # pixels, e.g. [(483, 355), (705, 345), (705, 425), (520, 432)]
                               # (the console prints them after a click).
-MASK_DILATE_PX = 4            # grow the outline by this many pixels (0 = exact, < 0 = shrink)
+MASK_DILATE_PX = 12           # grow the outline by this many pixels (0 = exact, < 0 = shrink)
+                              # 12 (2026-12-21): the black piece has no texture inside, only
+                              # its edges can be tracked; 12 px still covers them when the
+                              # outline is clicked up to ~10 px inside the piece.
 ROI_ZOOM = 2                  # zoom of the image when clicking (1 = none, decimals allowed)
 REFERENCE_NUM_FRAMES = 5      # live frames averaged to make the origin image
 PRECHECK_NUM_FRAMES = 5       # live frames tracked before moving (joint at rest)
@@ -359,10 +362,10 @@ SEARCH_AREA_FOLLOWS_PART = True  # True: the area searched in each frame is cent
 TRACK_MARGIN_PX = 40          # margin (pixels) added around the part to make the searched area.
                               # Following the part, it must cover the movement between two
                               # analysed frames (small here: the motor is slow)
-ECC_MAX_ITERATIONS = 30       # same as video_angle_sync.py
+ECC_MAX_ITERATIONS = 50       # same as video_angle_sync.py
 ECC_EPSILON = 1e-4
-ECC_GAUSS_FILTER_SIZE = 5     # smoothing applied by ECC before aligning (odd number)
-ECC_MIN_CORRELATION = 0.4     # below: status "low_correlation" (not used for the detection
+ECC_GAUSS_FILTER_SIZE = 7     # smoothing applied by ECC before aligning (odd number)
+ECC_MIN_CORRELATION = 0.2     # below: status "low_correlation" (not used for the detection
                               # nor for the force - angle pairs)
 USE_MOTION_PREDICTION = True  # start each frame from a linear extrapolation of the two previous
 RETRY_FROM_LAST_GOOD = True   # if a frame fails (or is below ECC_MIN_CORRELATION) when started

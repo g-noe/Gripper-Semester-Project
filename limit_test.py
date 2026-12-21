@@ -191,7 +191,7 @@ from scservo_sdk.hls import HLS_TORQUE_ENABLE
 
 # ============================ CONSTANTS TO EDIT ============================
 # --- Ports (choose manually) ---
-MOTOR_PORT = "COM3"
+MOTOR_PORT = "COM5"
 LOADCELL_PORT = "COM4"
 
 # --- Outward movement (slow) ---
@@ -241,7 +241,7 @@ POSITIONING_TIMEOUT_S = 60.0  # timeout of the moves that are not recorded
 
 # --- Limit detection: tangent stiffness (see "LIMIT DETECTION" at the top of the file) ---
 ANALYSE_EVERY_N_FRAMES = 2    # analyse 1 camera frame out of N: 1 = all, 2 = 50 %, 4 = 25 %...
-INITIAL_FORCE_RANGE_N = (2.0, 12.0)  # initial stiffness k0 = slope of a line fit F_T vs angle
+INITIAL_FORCE_RANGE_N = (2.0, 15.0)  # initial stiffness k0 = slope of a line fit F_T vs angle
                               # over this F_T range (start of the outward movement)
 INITIAL_STIFFNESS_N_PER_DEG = None  # None = k0 measured in each test; a value (N/deg) = the
                               # same fixed k0 for every test

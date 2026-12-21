@@ -104,7 +104,7 @@ from scservo_sdk.hls import HLS_TORQUE_ENABLE
 
 # ============================ CONSTANTS TO EDIT ============================
 # --- Ports (choose manually) ---
-MOTOR_PORT = "COM3"           # both motors are daisy-chained on this port
+MOTOR_PORT = "COM5"           # both motors are daisy-chained on this port
 LOADCELL_PORT = "COM4"        # Arduino port (ReadLoadCell2.ino)
 
 # --- Motor IDs (each servo needs a different ID on the bus) ---
@@ -116,16 +116,18 @@ CONTROL_METHOD = "grid"       # "grid" or "list" (see the top of the file)
 
 # Method "list": one target per position for each motor, in degrees from its origin.
 # Both lists must have the same length (index 0 = position 1, index 1 = position 2...).
-LIST_MOTOR1_DEG = [-30.0, -30.0, -60.0]
-LIST_MOTOR2_DEG = [20.0, -20.0, 0.0]
+LIST_MOTOR1_DEG = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 
+                   0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+LIST_MOTOR2_DEG = [40.0, -40.0, 80.0, -80.0, 120.0, -120.0, 160.0, -160.0, 200.0, -200.0, 
+                   240.0, -240.0, 250.0, -280.0, 260.0, -320.0, 270.0, -360.0, 280.0, -400.0]
 
 # Method "grid"
 HOLDING_MOTOR = 1             # 1 or 2: holds its target while the other motor goes through
                               # all its positions, then goes one step further
-MOTOR1_NUM_POSITIONS = 2      # 0 = motor 1 stays at its origin
-MOTOR1_ANGLE_STEP_DEG = -30.0 # angle between two consecutive positions (deg)
-MOTOR2_NUM_POSITIONS_PER_SIDE = 2   # positions on EACH side; 0 = motor 2 stays at its origin
-MOTOR2_ANGLE_STEP_DEG = 60.0  # positions +/- k * step (only the size of the step is used)
+MOTOR1_NUM_POSITIONS = 0      # 0 = motor 1 stays at its origin
+MOTOR1_ANGLE_STEP_DEG = -45.0 # angle between two consecutive positions (deg)
+MOTOR2_NUM_POSITIONS_PER_SIDE = 6   # positions on EACH side; 0 = motor 2 stays at its origin
+MOTOR2_ANGLE_STEP_DEG = 40.0  # positions +/- k * step (only the size of the step is used)
 MOTOR2_SIDE_ORDER = "alternate"  # "one_side_then_other": +s, +2s, -s, -2s
                                            # "alternate"          : +s, -s, +2s, -2s
 MOTOR2_FIRST_SIDE = "positive"             # "positive" or "negative": side done first
