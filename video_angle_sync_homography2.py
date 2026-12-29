@@ -215,7 +215,11 @@ POSITIVE_ANGLE_DIRECTION = "left"  # "left" : bending to the LEFT of the image (
                                    # (left/right as seen in the video, from the camera)
 
 # --- Motion model: how the image of the moving part is allowed to change ---
-MOTION_MODEL = "homography"  # "homography": rotation + translation + size + stretch +
+MOTION_MODEL = "affine"      # "affine" since 2026-12-29: on the 2Dof_2ndDof runs (C10, C15, C20) at
+                             #   strong tilt, the homography slid down over the lattice or onto the back
+                             #   edge of the top face (the bottom of the outline is black on black, no
+                             #   edge to hold it); affine did not.
+                             # "homography": rotation + translation + size + stretch +
                              #   perspective (8 parameters) = a flat face moving in 3D.
                              #   For parts that also tilt towards / away from the camera.
                              # "affine": the same without perspective (6 parameters). More

@@ -52,9 +52,9 @@ Repository: git repo `Gripper-Semester-Project` (branch `main`). Layout:
 | `video_angle_sync2.py` | Same as `video_angle_sync.py`, for a run of `force_test2.py` (reads `force_test_2.csv`, all load cells on one plot). See 14.6. |
 | `results_analysis2.ipynb` | Analysis notebook for `force_test2.py` runs (after `video_angle_sync2.py`): angle vs force per position and load cell, force needed to reach an angle per load cell. Named `results_analysis_2.ipynb` until the user renamed it on 2026-12-16. See 14.7. |
 | `limit_test2.py` | Same live limit test as `limit_test.py`, in ONE direction of the 2-motor bench: `DIRECTION` (left / right / middle) chooses the motor, its turning sign and the load cell read (`ReadLoadCell2.ino`). See section 15. |
-| `video_angle_sync_homography2.py` | Same as `video_angle_sync_homography.py`, for a run of `force_test2.py`. See 14.6. |
+| `video_angle_sync_homography2.py` | Same as `video_angle_sync_homography.py`, for a run of `force_test2.py`. Uses `MOTION_MODEL = "affine"` since 2026-12-29 (the output names still end in `_homography`). See 14.6 and 14.8. |
 | `scservo_sdk/` | Feetech Python SDK (vendor code, includes `hls.py`). Only the `hls` class and `PortHandler` are used. |
-| `joint_tests/` | Real runs (git-ignored): `2026-11-18_12-13-49/`, `2026-11-18_13-54-01/` (raw: CSV + 3 videos each), `temp/` (a run with all `video_angle_sync.py` outputs). |
+| `joint_tests/` | Real runs (git-ignored, so a deleted file cannot be recovered with git). Layout on 2026-12-29: `1Dof/`, `2Dof_1stDof/`, `2Dof_2ndDof/` (13 runs, see 14.8), `2Dof_2ndDof - Backup/` (user's copy of it before the re-processing of 14.8), `Limit_tests/`, `General_tests/`, `Deprecated/` (the old runs named by date). |
 
 Ignored by git (`.gitignore`): `__pycache__/`, `.vscode/`, `camera_tests/`, `joint_tests/`.
 
@@ -207,7 +207,7 @@ For the **video side** of 2-DOF joints (moving part tilting out of the image pla
 - Keep the acquisition principles: no slow operation during motion or measurement; data buffered in RAM and written at the origin; tare only at the origin, confirmed by the Arduino before the next movement.
 - Keep `force_test_old.py` (no camera) and `force_test.py` (camera) consistent, and keep the CSV columns of 6.7 unless the user asks to change them.
 - `video_angle_sync.py` relies on the output names and timing of `force_test.py` (`video_{n}.mp4`, `force_test.csv`, `VIDEO_PRE_ROLL_S = 1.0`, the True->False transition). If those change, update `video_angle_sync.py` and `video_angle_sync_homography.py` too (`VIDEO_NAME_FORMAT`, `EXPECTED_VIDEO_DELAY_S`, same constants in both).
-- `video_angle_sync2.py` and `video_angle_sync_homography2.py` are copies of the two scripts above with only the CSV reading, the sync event, the plots and the messages changed (14.6). If the angle measurement or the sync detection of the originals is changed, make the same change in the `2` copies. They rely on `force_test2.py`'s `force_test_2.csv` columns, its `phase` names (`back_motor1` / `back_motor2` / `back_both`) and `VIDEO_PRE_ROLL_S`.
+- `video_angle_sync2.py` and `video_angle_sync_homography2.py` are copies of the two scripts above with only the CSV reading, the sync event, the plots and the messages changed (14.6). If the angle measurement or the sync detection of the originals is changed, make the same change in the `2` copies. Two constants differ on purpose: `MASK_DILATE_PX = 12` in both copies (4 in the originals, see 14.6) and `MOTION_MODEL = "affine"` in `video_angle_sync_homography2.py` (`"homography"` in the original, see 14.8). They rely on `force_test2.py`'s `force_test_2.csv` columns, its `phase` names (`back_motor1` / `back_motor2` / `back_both`) and `VIDEO_PRE_ROLL_S`.
 - `results_analysis.ipynb` reads the output names and columns of `video_angle_sync.py` (`force_angle.csv`, `joint_angles.csv`, `sync_summary.csv`) and the `motor_stopped` column of `force_test.csv`. If they change, update the notebook too.
 - `limit_test.py` copies the force conversion of `results_analysis.ipynb` (section 13; `LOAD_CELL_CONVERSION = -700` raw per g, `GRAVITY`, `STRING_ANGLE_DEG = 80`). `limit_test2.py` copies the per-load-cell factors of `results_analysis2.ipynb` (`{1: -715, 2: -700, 3: -730}`). If a calibration changes, change it in the script and the matching notebook.
 - The user asked for **no homography correction** in `limit_test.py`: keep it on in-plane rotation + translation, like `video_angle_sync.py`.
@@ -457,7 +457,7 @@ pip install opencv-python numpy                      # matplotlib optional (plot
 
 ### 12.3 Testing status and caveats
 
-- Tested by Claude **only on synthetic videos** (the numbers above). Not yet run on real videos: no `_homography` output exists in `joint_tests/`.
+- This 1-motor version was tested by Claude **only on synthetic videos** (the numbers above). Its copy `video_angle_sync_homography2.py` was run on real 2-DOF videos (14.8): at strong tilt `"homography"` failed on some positions and `"affine"` on none. `MOTION_MODEL` is still `"homography"` in this file: consider `"affine"` before using it.
 - The homography has more freedom than rotation + translation, so it is more sensitive to what is inside the outline. The checkerboard band around the part can pull it: try `MASK_DILATE_PX` 0-2 if many frames are rejected, or use a plain matte background (10.7).
 
 ## 13. Analysis notebook: `results_analysis.ipynb`
@@ -509,7 +509,7 @@ A summary table is shown per result and position: max angle, median hold angle, 
 
 **Name:** the script was written as `force_test_2.py`. On 2026-12-16 the user renamed it `force_test2.py` (and `results_analysis_2.ipynb` to `results_analysis2.ipynb`). This followed a mix-up about a separate single-direction force test, which the user then deleted. Only the file name changed: the output CSV is still `force_test_2.csv` (`OUTPUT_CSV`), so `video_angle_sync2.py`, `video_angle_sync_homography2.py` and the notebook still read the runs as before. The docstrings, comments and messages of those scripts, of `limit_test2.py` and of `ReadLoadCell2.ino` were updated to the new name the same day (text only, no code change).
 
-Written on 2026-12-15 at the user's request. Only tested by Claude against simulated motors and a simulated Arduino (camera off); **not yet run on the hardware**, and the sketch was not compiled (no Arduino toolchain on the PC used).
+Written on 2026-12-15 at the user's request. Only tested by Claude against simulated motors and a simulated Arduino (camera off); the sketch was not compiled by Claude (no Arduino toolchain on the PC used). Since then the user has run it on the hardware (e.g. the 13 runs of `joint_tests/2Dof_2ndDof`, 2026-12-20 / 21, see 14.8).
 
 ### 14.1 Hardware assumptions
 
@@ -579,7 +579,7 @@ Written on 2026-12-15 at the user's request. Copies of `video_angle_sync.py` (se
 - **Testing status:** tested by Claude only on a synthetic run: 3 positions, 3 load cells at 4 values/s each, staggered; the angle follows motor 2 only; the second position uses the order of `HOLDING_MOTOR = 2`. Results:
   - Both scripts found the offset (true 1.05 s, found 1.075 s).
   - The motor 1-only position fell back to the expected delay, as intended.
-  - Not yet run on real videos.
+  - Since then run on real videos: see the next point and 14.8.
 - **Outline precision, `MASK_DILATE_PX` 4 -> 12 (2026-12-21):** in run `2026-12-21_15-00-05`, tracking failed most of the time.
   - New scene: white paper background (no checkerboard), the moving part is a solid black trapezoid (rigid piece, about x 265–402, y 172–230 in video_1) with no texture inside, and motor 2 goes up to ±400° (joint up to ~34°). The videos are at 16.6 fps.
   - Claude tested the tracker on videos 1, 2, 11, 19 and 20 with the same outline moved inward or outward. With a 4 px margin, an outline 4–6 px **inside** the black piece fails: euclidean version, video 1 at 1 % of frames OK and video 20 at 7 %. The homography version is worse: 100 % of frames still "OK", but the angle jumps by up to 9° between frames, so the error is silent. Outlines on the edge, up to 25 px outside it, or including the lattice all gave the same angles within ~0.4°.
@@ -618,6 +618,65 @@ Written on 2026-12-16 at the user's request ("quick first iteration"). Built fro
 - **User's settings seen on 2026-12-16:** `RESULTS = ["test3"]`, `REACH_METHOD = "interpolate"`, `DODGE_DEG = 0.0`, `SHOW_TABLES = False`.
 - **Known limit:** positions are coloured with tab10 by position number, so with more than 10 positions (test3: 14) positions 11+ reuse the colours of 1+.
 - **Testing status:** Claude ran all the code cells as a script on test1, test2 and test3 (and on a folder with both versions), checked the figures visually, and also ran the other settings (angle on x, separate, interpolate, signed angles, filters, bad series entries). It has not been run inside Jupyter itself.
+
+### 14.8 Re-processing of the `joint_tests/2Dof_2ndDof` runs (2026-12-29)
+
+**Request:** in the 13 run folders, delete the sync-script outputs wherever at least one frame has `tracking_ok = False`, then process them again with the new parameters. The user had also seen on the videos that the homography worked poorly at large out-of-plane tilt, even where the CSV looked fine.
+
+- **Clean-up:** 10 of the 13 folders had `False` frames. All their script outputs were deleted (616 files, including `joint_roi.json`), and the raw files kept (`force_test_2.csv`, `video_n.mp4`). `2Dof_2ndDof - Backup` was byte-identical before the deletion and still holds the old outputs.
+- **Not touched (0 `False`):** `L15_R25_C15`, `L15_R30_C15`, `PLA_CL15_CR45`. Their outputs are the user's own, from 2026-12-21.
+- **Outlines:** the user's old ones, copied back from the backup. Nothing was re-clicked.
+- **How it was run:** with the scripts' own functions and constants, one video per process (a temporary driver, not in the repository). The outputs have the same format as with `main()`. Check: with the old 4 px margin, the driver gave the same angles as the old CSVs on the 20 videos compared.
+
+**Frames with `tracking_ok = False`** (full folder names: `2Dof_<name>_2ndDof`):
+
+| Folder | Script / model now | Old (4 px margin) | Homography, 12 px | Now (12 px) |
+|---|---|---|---|---|
+| `L15_R20_C10` (64 positions) | homography2, affine | 259 | 168 | 0 |
+| `L15_R20_C15` (64) | homography2, affine | 244 | 42 | 0 |
+| `L15_R20_C20` (64) | homography2, affine | 108 | 0 | 0 |
+| `L15_R20_C05` (12) | sync2, euclidean | 406 | - | 0 |
+| `L15_R20_C25` (12) | sync2, euclidean | 4 | - | 0 |
+| `L15_R20_CL10_CR15` (12) | sync2, euclidean | 511 | - | 0 |
+| `L15_R20_CL10_CR20` (12) | sync2, euclidean | 1421 | - | 0 |
+| `L15_R20_CL10_CR25` (12) | sync2, euclidean | 1276 | - | 0 |
+| `PLA_CL20_CR40` (20) | sync2, euclidean | 3236 | - | 0 |
+| `PLA_CL25_CR35` (16) | sync2, euclidean | 2322 | - | 0 |
+
+In C10 / C15 / C20, motor 1 goes from 0 to -180° (out-of-plane tilt) and motor 2 to ±240°. In the 7 others motor 1 stays at 0, so rotation + translation is enough.
+
+**Homography -> affine** (the only script change: `MOTION_MODEL = "affine"` in `video_angle_sync_homography2.py`, approved by the user; not committed on 2026-12-29):
+- **Problem:** when the joint tilts, the top face of the piece (with a white label) comes into view.
+  - With the 4 px margin, the outline jumped between the front and back edges of that face, while still marked `ok`.
+  - The 12 px margin removed most of this, but at motor 1 = -180° the homography still slid down over the lattice (C10 positions 60, 62, 64: about 1.2° too large, position 62 also synchronized about 1 s off) or caught the back edge (C15 position 63: about 1.5° too high).
+- **Cause:** the bottom of the outline is black on black, with no edge to hold it, so the extra freedom of the homography is not constrained.
+- **Affine:** 0 bad frames on the 192 videos, hold angle jumps <= 0.1° between frames, and a tilt estimate that stays nearly the same for a given motor 1 target at strong tilt. It agrees with the 12 px homography within about 0.2° on most positions, and within about 0.7° except where the homography was wrong.
+- **No ground truth:** the absolute accuracy is unknown. The slope of the piece's top edge is not a good reference: the edge is scalloped and differs by 1-2° even with motor 1 at 0.
+- `CAMERA_FOCAL_LENGTH_PX` was left at None and not tested.
+
+**Results of the 7 folders with `video_angle_sync2.py`:** correlation >= 0.96, hold angle jumps <= 0.11°, outlines checked by eye at the largest angles. Some old hold angles were wrong although marked `ok` (`CL10_CR20` position 12: -71.9° before, -27.3° now). Largest hold angles, right / left:
+
+| Folder | Right | Left |
+|---|---|---|
+| `L15_R20_C05` | -38.0° | +42.9° |
+| `L15_R20_C25` | -14.7° | +17.3° |
+| `L15_R20_CL10_CR15` | -26.2° | +27.6° |
+| `L15_R20_CL10_CR20` | -27.3° | +25.0° |
+| `L15_R20_CL10_CR25` | -17.9° | +20.3° |
+| `PLA_CL20_CR40` | -36.4° | +28.8° |
+| `PLA_CL25_CR35` | -35.6° | +30.0° |
+
+**Open synchronization problems (not corrected in the outputs):**
+- **Real delay about 1.4 s, not 1.1 s:** the median detected offset is 1.39-1.51 s in the 13 folders, but `EXPECTED_VIDEO_DELAY_S` is still 1.1 in both scripts. The positions where the return is not detected (in-plane angle below `MIN_HOLD_ANGLE_DEG` = 2°) use 1.1 s, so they are probably about 0.3 s off: 28 positions of C10 / C15 / C20 (motor 2 at 0 or ±40° with motor 1 pulling), `PLA_CL20_CR40` position 2 and `PLA_CL15_CR45` position 1.
+- **Return detected too late at the end of the stroke:** when the joint is at its limit, the string relaxes for about 0.5 s before the joint moves, and the script takes that moment as the start of the return.
+  - Offsets of 1.8-2.1 s: `PLA_CL20_CR40` positions 17 and 19, `PLA_CL25_CR35` positions 11, 13 and 15, `L15_R20_C05` position 12 (milder).
+  - Hold angles are not affected. While the joint moves, the angle paired with each force can be about 3-4° off, which matters for the angle vs force curves.
+- **`L15_R20_C20` position 54:** offset 2.66 s, a wrong detection (hold angle 2.0°, right at the limit).
+- **Fix offered by Claude, waiting for the user's answer:** use about 1.4 s when the detected offset is far from it, in both sync scripts, and update the CSVs and plots without redoing the tracking.
+
+**Residual bending:** after large pulls the joint has not fully returned when the next video starts. With `REFERENCE_MODE = "each_video"` the zero moves with it, by up to 2.6° compared with video_1 (`CL10_CR20` position 12), so those hold angles are slightly overestimated. A longer `ORIGIN_WAIT_S` would reduce it in future tests.
+
+**Clicking an outline (advice given to the user):** 4 corners of the front face of the rigid piece, the same way in every folder. Top and sides on the edge or 2-5 px outside, not inside. Bottom about 10-15 px above the lattice (the margin also grows downwards; its exact height matters little). Avoid the lattice and the side strings. No need to re-click a folder that has 0 `False` frames.
 
 ## 15. Live limit test in one direction of the 2-motor bench: `limit_test2.py`
 
