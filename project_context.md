@@ -50,7 +50,7 @@ Repository: git repo `Gripper-Semester-Project` (branch `main`). Layout:
 | `force_test2.py` | Force test with **2 motors and 3 load cells** (+ camera), positions given as a list or a grid. Writes `force_test_2.csv`. Named `force_test_2.py` until the user renamed it on 2026-12-16. See section 14. |
 | `ReadLoadCell2/ReadLoadCell2.ino` | Arduino sketch for 3 HX711s, values tagged with the load cell number, non-blocking. See section 14. |
 | `video_angle_sync2.py` | Same as `video_angle_sync.py`, for a run of `force_test2.py` (reads `force_test_2.csv`, all load cells on one plot). See 14.6. |
-| `results_analysis2.ipynb` | Analysis notebook for `force_test2.py` runs (after `video_angle_sync2.py`): angle vs force per position and load cell, force needed to reach an angle per load cell. Named `results_analysis_2.ipynb` until the user renamed it on 2026-12-16. See 14.7. |
+| `results_analysis2.ipynb` | Analysis notebook for `force_test2.py` runs (after `video_angle_sync2.py`): angle vs force of the 2nd Dof load cells (one plot per motor 1 target), force needed to reach an angle per load cell. Named `results_analysis_2.ipynb` until the user renamed it on 2026-12-16. See 14.7. |
 | `limit_test2.py` | Same live limit test as `limit_test.py`, in ONE direction of the 2-motor bench: `DIRECTION` (left / right / middle) chooses the motor, its turning sign and the load cell read (`ReadLoadCell2.ino`). See section 15. |
 | `video_angle_sync_homography2.py` | Same as `video_angle_sync_homography.py`, for a run of `force_test2.py`. Uses `MOTION_MODEL = "affine"` since 2026-12-29 (the output names still end in `_homography`). See 14.6 and 14.8. |
 | `scservo_sdk/` | Feetech Python SDK (vendor code, includes `hls.py`). Only the `hls` class and `PortHandler` are used. |
@@ -503,6 +503,7 @@ A summary table is shown per result and position: max angle, median hold angle, 
 
 - Default `RESULTS`: `2026-11-18_13-54-01` and `2026-11-30_16-42-26`. `force_angle_converted.csv` exists in both, so the conversion cell has been run on them.
 - The notebook is saved without outputs.
+- Since 2026-12-30 the figure titles have no second line in brackets, and chosen positions are written `position x` (user's choice, see 14.10).
 - It does **not** read the outputs of `limit_test.py` or the `_homography` files (unless `OUTPUT_SUFFIX = ""`).
 
 ### 13.5 1-DOF plots in `analysis/1Dof/` and manual data corrections (2026-12-30)
@@ -517,7 +518,7 @@ A summary table is shown per result and position: max angle, median hold angle, 
 | 7 comparisons, angle vs force | `<block>_angle_force.png`, e.g. `L05_joints_comparison_angle_force.png` |
 | 7 comparisons, force needed to reach an angle | `<block>_force_to_reach_angle.png` |
 
-- The comparison blocks (L05, L10, L15, R05, R10, R15, R20) come from `comparison.txt` at the repo root: a `#` title line, then one run name per line. The file lists all the comparisons made so far: these 7 blocks first, then the 3 blocks of the 1st Dof (13.6).
+- The comparison blocks (L05, L10, L15, R05, R10, R15, R20) come from `comparison.txt` at the repo root: a `#` title line, then one run name per line. The file lists all the comparisons made so far: these 7 blocks first, then the 3 blocks of the 1st Dof (13.6) and the 4 blocks of the 2nd Dof (14.10).
 - Claude made them with a temporary script (**not in the repo**) that ran the notebook's own code with the settings it had that day. Only the titles and file names differ. The notebook was not changed.
 - Settings used: individual plots with outbound + hold + return; both comparison types with **outbound only** (`"phases": ["outbound"]`, `REACH_PHASES = ["outbound"]`); `REACH_METHOD = "interpolate"`, `POSITION_MODE = "mean"`, `DODGE_DEG = 0.0`, targets 2 to 50° every 2°.
 - Reading them: colours repeat after position 10 (tab10). At the highest angles, the mean rests on only one or a few positions. `1Dof_L10_R20` never reaches 50° (drawn as x).
@@ -652,36 +653,47 @@ Written on 2026-12-15 at the user's request. Copies of `video_angle_sync.py` (se
 
 ### 14.7 Analysis notebook: `results_analysis2.ipynb`
 
-Written on 2026-12-16 at the user's request ("quick first iteration"). Built from `results_analysis.ipynb` (section 13). It keeps that notebook's look, helper names and settings style. It is saved without outputs.
+Written on 2026-12-16 at the user's request ("quick first iteration"). Built from `results_analysis.ipynb` (section 13). It keeps that notebook's look, helper names and settings style. Adapted on 2026-12-30 to the 64-position runs of `joint_tests/2Dof_2ndDof` (this section describes that version). Since then it is saved **with** its outputs.
 
 - **Input:** `force_angle.csv` + `sync_summary.csv` (from `video_angle_sync2.py`) or `force_angle_homography.csv` + `sync_summary_homography.csv` (from `video_angle_sync_homography2.py`, same columns + `bend_direction`). Found automatically in each folder by `find_outputs` (`OUTPUT_VERSIONS`), with no setting; this replaced `OUTPUT_SUFFIX` on 2026-12-16. If a folder has both versions, the one with the most recent `force_angle` file is used. The file and script read are printed for each result. If a column from `force_test_2.csv` is missing, the result is skipped with a message.
-- **Results:** `JOINT_TESTS_DIR = Path(".")`; the runs test1, test2 (from `video_angle_sync2.py`) and test3 (from `video_angle_sync_homography2.py`, 14 positions, motor 1 also moves) were at the repo root when the notebook was written; they are now in `joint_tests/General_tests/temp/`. As of 2026-12-30 the notebook still has `JOINT_TESTS_DIR = Path(".")` and `RESULTS = ["test3"]`, which finds nothing: set the folder first, e.g. `Path("joint_tests/2Dof_2ndDof")` for the 13 second-DOF runs, and the run names in `RESULTS` and `FORCE_AT_ANGLE_PLOTS`. The user edits `RESULTS` and the conversion factors in the notebook.
+- **Results:** `JOINT_TESTS_DIR = Path("joint_tests/2Dof_2ndDof")` and `RESULTS` = `2Dof_L15_R20_C15_2ndDof` and `2Dof_L15_R20_C20_2ndDof` ("for now", user's choice), shown as `L15_R20_C15` / `L15_R20_C20` through `LABELS`. To use another run, add its name in `RESULTS` and in the series of `FORCE_AT_ANGLE_PLOTS`. The angles of the C20 run include a zero correction (14.9).
+  - The first runs, test1, test2 (from `video_angle_sync2.py`) and test3 (from `video_angle_sync_homography2.py`, 14 positions, motor 1 also moves), are now in `joint_tests/General_tests/temp/`.
 - **Phases:** `phase` from `force_test2.py` is kept as `motor_phase`. It is grouped into `phase` = outbound (`out_*`), hold, or return (`back_*`) through `PHASE_GROUPS`.
-- **Bend side:** `hold_angle` = median angle of the hold, per position. Plot settings accept `"positive"` / `"negative"` as positions, meaning a hold angle beyond ±`BEND_SIDE_MIN_DEG` (0.5).
+- **Bend side:** `hold_angle` = median angle of the hold, per position. Plot settings accept `"positive"` / `"negative"` as positions, meaning a hold angle beyond ±`BEND_SIDE_MIN_DEG` (0.5). A position with motor 2 at 0 can be counted on a side this way (e.g. C20 position 13, seen in a legend). It has no effect on the points, because it never reaches the first target (2°).
 - **Force conversion:** same formulas as section 13.2, with one value per load cell: `LOAD_CELL_CONVERSION = {1: -715, 2: -700, 3: -730}` raw per g (set by the user on 2026-12-16; it was -700 for all three at first) and `STRING_ANGLE_DEG = {1: 80, 2: 80, 3: 80}` (the 1-DOF bench value; the notebook still has a comment asking to check the values for each load cell of the 2-motor bench).
   - `FORCE_TO_PLOT` = `"string"` (F_T) or `"load_cell"` (F_L).
   - A raw option was dropped: raw values are negative under tension, so "max force applied" would be wrong.
   - Written in each run folder since 2026-12-30 (user's request), as in section 13.2: `force_angle_converted.csv` (all columns of the source CSV + `load_cell_force_FL_N` + `string_force_FT_N`) and `force_conversion.json` (the parameters used, per load cell). The source is `force_angle.csv` or `force_angle_homography.csv`, whichever `find_outputs` selected; the output name is the same in both cases and `source_csv` in the JSON says which one was used.
   - Summary table: one row per position, with the targets, hold angle, max force of each load cell and sync method.
-- **Plot 1, angle vs force (one figure per result):**
-  - Encoding: colour = position (tab10 by position number, so hiding positions does not change colours); line style + marker = load cell (`LOAD_CELL_STYLE`). Outbound = line, hold = open markers only, return = faded line (`RETURN_ALPHA`). The legend is outside the axes, on the right.
-  - Filters: `AF_POSITIONS` (None / "positive" / "negative" / list) and `AF_LOAD_CELLS`.
+- **Plot 1, angle vs force (one figure per result), redone on 2026-12-30 at the user's request:** the goal is to study the 2nd Dof. Each figure has **one plot per motor 1 target** of the run (5 for C15 and C20: 0, -45, -90, -135, -180), and the values of load cell 2 (motor 1) are not drawn.
+  - Motor 1 targets: `AF_MOTOR1_TARGETS` (`None` = all those of the run, or a list). `AF_ONE_FIGURE_PER_MOTOR1 = True` gives one separate figure per target instead of one figure per result. Layout: `AF_COLUMNS` (2), `AF_PLOT_SIZE`.
+  - Load cells: `AF_SERIES = [(1, "positive"), (3, "negative")]`, i.e. on each side only the load cell that pulls.
+  - Positions with motor 2 at 0 (13, 26, 39, 52) are left out: load cells 1 and 3 do not pull there, so it would only be a point at 0 N.
+  - Encoding: colour = phase (`PHASE_STYLE`): outbound blue with dots, hold thick grey, return orange. The position number (`position x`, `position_number` of the CSV) is written at the maximum force of each curve; it was the motor 2 target until the titles were simplified (see "Titles and labels" below). Outbound and return include the movement of motor 1 alone, where load cells 1 and 3 stay at about 0 N.
+  - `AF_SAME_AXES = True`: same axis limits in all the plots of all the results, to compare them (`False`: only in the plots of one result). Other filters: `AF_RESULTS`, `AF_PHASES`.
+  - Before: colour = position and line style = load cell, unreadable with 64 positions. Then, for a short time, only the positions with motor 1 at 0 (`AF_MOTOR1_TARGET`, removed): the user wanted all the motor 1 targets, only without load cell 2.
+  - Code: `angle_force_plots` (what to draw), `angle_force_limits`, `draw_angle_force` (one plot), `plot_angle_force` (one figure).
 - **Plot 2, force needed to reach an angle:** same algorithm as section 13.3 (`force_to_reach`, closest / interpolate, mean / separate, x = not reached, `DODGE_DEG`), with these changes:
   - Each series is `(result, load cell, positions)`, and only that load cell's values are used.
   - `USE_ABS_ANGLE = True` compares |angle| with the target, so both bend sides share one axis.
-  - Default plot: load cell 1 on the "positive" positions vs load cell 3 on the "negative" positions (the user's request to compare directions 1 and 3). It used `test2`, and was switched to `test3` on 2026-12-16.
+  - Plot defined now: "L15_R20: C15 vs C20", with load cell 1 on the "positive" positions and load cell 3 on the "negative" positions of each run (4 series). Targets: 2 to 28° every 2° (C15 reaches 28° everywhere, C20 stops at 22-24°).
   - **Split by motor 1 (added 2026-12-16, user's request):** with `SPLIT_BY_MOTOR1 = True` (default), the positions of each series are grouped by their motor 1 target.
-    - One figure per motor 1 target (test3: 0, -30, -60), sorted by |value|, then one comparison figure with every series x motor 1 target (test3: 6 curves).
-    - Comparison encoding: the series colour (tab10 by entry index) is shaded from light (motor 1 closest to 0, 50 % white mixed in) to full colour (furthest), and `MOTOR1_LINE_STYLES` gives one line style per motor 1 target. Legend labels start with `motor 1 X deg:`.
+    - One figure per motor 1 target, sorted by |value|, then **one comparison figure per load cell** with all the motor 1 targets. For C15 vs C20: 5 + 2 figures. Before 2026-12-30 there was a single comparison figure for all the load cells, whose legend hid the curves.
+    - Comparison encoding: the series colour (tab10 by entry index) is shaded from light (motor 1 closest to 0, 50 % white mixed in) to full colour (furthest), and `MOTOR1_LINE_STYLES` gives one line style per motor 1 target (5 defined). Legend outside the axes, with short labels (`L15_R20_C15, 1st Dof position 2`).
     - If there is only one motor 1 value (test1 / test2), there is no comparison figure. Tables (`SHOW_TABLES`) are printed for the per-motor-1 figures only.
     - `False` = one figure with all the positions, as before.
     - Code: `resolve_series` (checks the entries, prints SKIPPED once), `build_series(entries, targets, mode, motor1)`, `shade`, `draw_force_at_angle`, `plot_force_at_angle`. The legend uses proxy handles (marker + line style). A plot with no valid series prints "nothing to plot" instead of drawing an empty figure.
+- **Titles and labels (2026-12-30, user's choice, same as the figures of 14.10):** no brackets, "load cell x" or motor angles.
+  - A load cell is called "positive side" / "negative side" through `SIDE_OF_LOAD_CELL = {1: "positive", 3: "negative"}` (settings cell). If the chosen positions are not all on the side it pulls, or for load cell 2, its own name is used instead, so that the legend stays correct (`series_name`).
+  - Motor 1 targets are called `1st Dof position 1, 2, 3, ...`, from 0 to the furthest, counted over **all the loaded results** (`dof1_targets`, `dof1_name`). The list is printed when the results are loaded. A run or comparison with a single motor 1 target has no such title.
+  - The file names (`SAVE_FIGURES = True`) still contain the motor 1 target and the load cell number.
+  - Only text changed: the 590 curves of the notebook are identical before and after, and so are the 156 of `results_analysis.ipynb`.
 - **Findings on test1 / test2:**
   - In every position motor 1 = 0. When motor 2 > 0, load cell 1 pulls and the angle is positive; when motor 2 < 0, load cell 3 pulls and the angle is negative. Load cell 2 stays ≈ 0, probably motor 1's direction.
   - test2 goes to ±150° motor (≈ ±17° joint). Its position 1 (+30°) has a hold angle of only 1.6° (test1: 3.4°), and its sync fell back to the expected delay. Worth checking that video.
-- **User's settings seen on 2026-12-16:** `RESULTS = ["test3"]`, `REACH_METHOD = "interpolate"`, `DODGE_DEG = 0.0`, `SHOW_TABLES = False`.
-- **Known limit:** positions are coloured with tab10 by position number, so with more than 10 positions (test3: 14) positions 11+ reuse the colours of 1+.
-- **Testing status:** Claude ran all the code cells as a script on test1, test2 and test3 (and on a folder with both versions), checked the figures visually, and also ran the other settings (angle on x, separate, interpolate, signed angles, filters, bad series entries). It has not been run inside Jupyter itself.
+- **Settings of plot 2 on 2026-12-30:** `REACH_PHASES = ["outbound"]` (set by the user; it was outbound + hold, and a target first reached during the hold gave a force that was too low, because the force had already relaxed), `REACH_METHOD = "interpolate"`, `POSITION_MODE = "mean"`, `DODGE_DEG = 0.0`, `SHOW_TABLES = False`.
+- **Known limits:** in plot 1 the curves of the same phase share one colour; where they overlap, only the position label at the end tells them apart. The labels are not moved apart automatically: with the PLA runs, those of the largest positive angles overlap (the figures of 14.10 do not have this problem). In plot 2, the highest targets rest on a single position (no error bar).
+- **Testing status:** run by Claude in the project's Jupyter kernel (from a script) on C15 and C20, with the figures checked visually. On 2026-12-30, the 280 forces of the per-motor-1 figures of plot 2 matched a separate calculation from the source CSVs, and so did the 14,268 points of plot 1 (load cell, side, phase and motor 1 target of each plot). Other settings also tested: test3, some of the motor 1 targets only, one figure per motor 1 target, angle on x, outbound only, separate positions, no split by motor 1. The first version had been tested on test1, test2 and test3.
 
 ### 14.8 Re-processing of the `joint_tests/2Dof_2ndDof` runs (2026-12-29)
 
@@ -741,6 +753,123 @@ In C10 / C15 / C20, motor 1 goes from 0 to -180° (out-of-plane tilt) and motor 
 **Residual bending:** after large pulls the joint has not fully returned when the next video starts. With `REFERENCE_MODE = "each_video"` the zero moves with it, by up to 2.6° compared with video_1 (`CL10_CR20` position 12), so those hold angles are slightly overestimated. A longer `ORIGIN_WAIT_S` would reduce it in future tests.
 
 **Clicking an outline (advice given to the user):** 4 corners of the front face of the rigid piece, the same way in every folder. Top and sides on the edge or 2-5 px outside, not inside. Bottom about 10-15 px above the lattice (the margin also grows downwards; its exact height matters little). Avoid the lattice and the side strings. No need to re-click a folder that has 0 `False` frames.
+
+### 14.9 Zero angle corrections: `L15_R20_C20` (+1.17°), `L15_R20_C25` and `L15_R30_C15` (+0.5°) (2026-12-30)
+
+The first part is about C20; the other two runs are at the end of the section.
+
+**Correction:** `+1.17°` added to every `angle_deg` of this run (all 64 positions). Decided by the user: a symmetric result with a small remaining bias is preferred to a large asymmetry that comes from the setup.
+
+**Problem:** the joint is symmetric by design, but the positive side (load cell 1) needed about 3 N more than the negative side (load cell 3) at the same angle (22 to 28 %, at every motor 1 target). `L15_R20_C15` is symmetric within about 4 %.
+
+**Cause:** the zero angle, not the joint. With `REFERENCE_MODE = "each_video"`, 0° is wherever the joint rests at the start of each video. In this run it rested about 1.2° to the left (positive side) of straight, so all the angles were about 1.2° too negative.
+
+| Check | Result |
+|---|---|
+| Top edge of the piece vs edge of the white paper, start of video 1 | C15: 0.1° from parallel, C20: 1.17° to the left (value used) |
+| Whole piece aligned between the C15 and C20 images, relative to the black holder | C20 is 1.34° further left |
+| Angle shift that best superposes the two sides (forces only) | 1.07 to 1.53° for the 5 motor 1 targets |
+| Same shift on the outbound and the return | yes, so not friction |
+| String that is not pulled, during the hold | at least -0.11 N, so no hidden tension of the size needed (about 3 N) |
+| Joints asymmetric by design (`CL10_CR15`, `CL10_CR20`, `CL10_CR25`), outbound | one side needs a constant **percentage** more force; C20 has a constant **angle shift** instead |
+
+**Result** (outbound, mean per target angle, targets from 6°): average difference between the two sides 2.96 N -> 0.46 N (at most 1.04 N, near 22°).
+
+**What was changed:**
+- `force_angle_homography.csv`: `angle_deg` + 1.17, and a new last column `angle_zero_offset_deg` = 1.17. **Original angle = `angle_deg` - `angle_zero_offset_deg`.** If the column is there, the correction is already applied: do not add it twice.
+- `force_angle_converted.csv`: rewritten from it by `results_analysis2.ipynb` (forces unchanged).
+- Same files in `analysis/2Dof_2ndDof_raw/` (versioned; the original values are in the git history, commit `cf86a86`).
+- **Not changed, still with the original zero:** `joint_angles_homography.csv`, `sync_summary_homography.csv` (`plateau_angle_deg`), the sync plots, the tracked videos. `bend_direction` was not recomputed either.
+
+**Limits:**
+- Expect an uncertainty of about 0.2 to 0.3° on the offset, i.e. a remaining bias of the order of 0.5 N between the two sides. The top edge alone is not a reliable reference (14.8); the value was kept because the three estimates agree.
+- It is one constant for the run. The rest position also moves by about 1 to 1.5° depending on the side bent just before (C15 and C20, "Residual bending" in 14.8). This is not corrected.
+- Why the joint rested off-centre is unknown. The first few degrees need almost no force, so nothing holds the joint exactly straight at rest.
+- A tilted rest position does not always give an asymmetry: `L15_R20_C05` rests about 1.6° further left than C15 without this clear shift. **Do not apply an offset to another run without the same checks** (shift, not percentage; same on outbound and return; confirmed by the images).
+
+**Caution:** running `video_angle_sync_homography2.py` again on this run overwrites the correction (and removes the column). Running the notebook is safe.
+
+**`2Dof_L15_R20_C25_2ndDof` and `2Dof_L15_R30_C15_2ndDof`: +0.5°** (approved by the user after the checks below)
+- **Same cause as C20:** both joints are symmetric by design but do not start straight. The tilt at the start of each video was measured from the piece's own left-right symmetry (half the rotation between the image and its mirror image, minus the same for the black holder), without comparing with another joint:
+
+| Run | Start of video 1 (+ = left, positive side) | Mean of the 12 videos (motor 1 at 0) |
+|---|---|---|
+| C15 | -0.2° | -0.3° |
+| C20 (before its correction) | +1.3° | +1.3° |
+| C25 | +0.6° | +0.6° |
+| R30_C15 | +1.4° | +0.9° |
+| R25_C15 | -0.5° | -0.5° |
+
+- **Other checks:** tracking confirmed by a second measurement, holder rotation at most 0.33°. Before the correction, outbound and return seemed to disagree; this was because both joints bend further on the positive side. Between positions with nearly equal hold angles, the positive side needed about 35 to 50 % more force in both directions.
+- **Value:** +0.5° is a compromise between the images and the balance of the forces (outbound). The precision of the image method is about ±0.5°: R25_C15 measures -0.5° although its forces are balanced, so it was **not** corrected.
+- **Result** (outbound, mean per target angle, targets from 6°, every 2°): average gap between the two sides 2.19 N -> 0.65 N for C25, 0.81 N -> 0.48 N for R30_C15.
+- **Limit:** the largest remaining gaps are at the largest angles, where the negative side is now the harder one: 1.7 N at 14° for C25 (one negative position only) and 1.4 N at 20° for R30_C15. The start position of R30_C15 moved by about 2.2° during the run, so one constant cannot correct everything.
+- **Files changed:** same as for C20, but the source is `force_angle.csv` (`angle_deg` + 0.5, last column `angle_zero_offset_deg` = 0.5), then `force_angle_converted.csv` and `force_conversion.json`, in the run folder and in `analysis/2Dof_2ndDof_raw/`. The 8 figures of `analysis/2Dof_2ndDof/` that use these runs with motor 1 at 0 were redone. `joint_angles.csv`, `sync_summary.csv`, the sync plots and the tracked videos keep the original zero.
+- **Caution:** running `video_angle_sync2.py` again on these runs overwrites the correction.
+
+### 14.10 2nd Dof plots in `analysis/2Dof_2ndDof/` (2026-12-30)
+
+**Data:** the 13 runs of `joint_tests/2Dof_2ndDof/`, with the force conversion of 14.7 and the zero corrections of 14.9 (C20, C25, R30_C15). `R20_C10`, `R20_C15` and `R20_C20` have 64 positions, with 5 motor 1 targets. The 10 other runs have motor 1 at 0 only (12 positions; 16 to 20 for the PLA runs).
+
+**Plots:** 44 PNG files in sub-folders.
+
+| Folder | Content |
+|---|---|
+| `angle_force_per_run/` | 13 figures `<run>_angle_force.png`: outbound, hold and return, one curve per position. One plot per motor 1 target for C10 / C15 / C20 |
+| `positive_vs_negative_per_run/` | 13 figures `<run>_positive_vs_negative.png`: force to reach each \|angle\|, one curve per side, to check the symmetry (added by Claude) |
+| `Symmetric_center_comparison_2nd_Dof/` | 12 figures: `_angle_force_motor1_<target>` and `_force_to_reach_angle_motor1_<target>` for the 5 motor 1 targets, and `_motor1_effect_load_cell_1` (positive side) / `_3` (negative side) |
+| `Asymmetric_center_comparison_2nd_Dof/`, `1st_Dof_configs_comparison_for_2nd_Dof/`, `Center_offset_comparison_2nd_Dof/` | 2 figures each: `_angle_force` and `_force_to_reach_angle`, motor 1 at 0 only |
+
+The comparison blocks come from `comparison.txt`, which now has 4 blocks for the 2nd Dof:
+
+| Block | Runs |
+|---|---|
+| Symmetric center | `R20_C05`, `R20_C10`, `R20_C15`, `R20_C20`, `R20_C25` |
+| Asymmetric center | `R20_C10`, `R20_CL10_CR15`, `R20_CL10_CR20`, `R20_CL10_CR25` |
+| 1st Dof configs for 2nd Dof | `R20_C15`, `R25_C15`, `R30_C15` |
+| Center offset | `R20_C15`, `PLA_CL15_CR45`, `PLA_CL20_CR40`, `PLA_CL25_CR35` |
+
+The user also added ", 1st Dof" to the names of the two older center blocks, so their 4 images in `analysis/2Dof_1stDof/` (13.6) were redone with the new title and file name.
+
+**Method:**
+- Made by Claude with a temporary script (**not in the repo**) that runs the functions of `results_analysis2.ipynb`, as they were before the notebook's titles were changed. To make them again, adapt the part of the script that renames the titles.
+- **Only measurements with the same motor 1 target are compared** (user's rule). So `R20_C05` and `R20_C25` only appear in the symmetric comparison with motor 1 at 0.
+- Positive side = load cell 1 (motor 2 > 0), negative side = load cell 3 (motor 2 < 0). Load cell 2 and the positions with motor 2 at 0 are not drawn.
+- **Difference with the notebook:** the side comes from the sign of the motor 2 target, not from the hold angle. With the hold angle, C10 position 53 (+40°, hold at -0.6°) would be on the wrong side and position 40 (hold at +0.25°) would be left out.
+- All comparisons and the positive vs negative figures: **outbound only**. Force to reach an angle: interpolated, mean of the positions, bar = min to max, x = first angle not reached (at the max force applied). Targets every 2°, up to the largest angle reached by at least two runs of the block (in the per-run figures: by the run).
+
+**Titles and labels (user's choice):** no brackets, "load cell x", "motor x" or motor angles, which confuse the reader.
+- Curves are labelled `position x`, with the `position_number` of the CSV.
+- Motor 1 targets are written `1st Dof position 1` to `5`. The file names keep the motor 1 target and the load cell number:
+
+| 1st Dof position | Motor 1 target | `position_number` drawn |
+|---|---|---|
+| 1 | 0° | 1-12 |
+| 2 | -45° | 14-25 |
+| 3 | -90° | 27-38 |
+| 4 | -135° | 40-51 |
+| 5 | -180° | 53-64 |
+
+- The line "(interpolate, positions: mean)" was also removed from the titles of the 10 `_force_to_reach_angle.png` figures of `analysis/1Dof/` and `analysis/2Dof_1stDof/`. Both notebooks now write the same titles and labels (14.7).
+
+**What the plots show** (outbound, mean per target angle):
+- The stiffness follows the center thickness: C05 < C10 < C15 < C20 < C25 on both sides (at 10°, positive side: 0.4, 1.1, 2.4, 7.0 and 13.3 N).
+- Pulling with motor 1 mostly adds force at small angles (at 6°, positive side, motor 1 from 0 to -180°: 0.4 -> 1.6 N for C10, 0.7 -> 2.1 N for C15, 2.4 -> 5.5 N for C20). At 22° it changes little (at most about 1.2 N).
+- The 1st Dof configuration also matters: R20 < R25 < R30. At 16°, R30 needs 29 % (positive side) and 16 % (negative side) more force than R25.
+- In the `CL10_CRxx` joints both sides get stiffer although only CR changes: this comes from the design, each side influences the other (user).
+- At large angles the `CL10_CRxx` joints are harder on the negative side, the PLA joints `CL15_CR45` and `CL20_CR40` on the positive side. This only comes from how they were named (user).
+
+**Oddities checked with the user, not corrected:**
+- **Sync offset too long in a few positions** (usual value 1.40 to 1.51 s): `PLA_CL20_CR40` 13, 15, 17, 19 (1.68 to 2.09 s), `PLA_CL25_CR35` 11, 13, 15 (1.86 to 2.04 s), `R20_C05` 12 (1.76 s), `R20_C20` 54 (2.66 s). The user considers it minor. With one offset per run, the mean forces would change by about 2 % (median), but the positive side of `PLA_CL20_CR40` and `PLA_CL25_CR35` would rise by about 18 % and 24 %: **read these two curves of the center offset comparison with care.**
+- **The zero moves between videos** (`REFERENCE_MODE = "each_video"`), by up to 3.3° compared with video 1 (C10), because the joint does not fully return after a large pull. Positions of the same run therefore differ (median spread 15 %). A common zero (with one sync offset per run) would bring this down to 6 % but shift the forces by about 11 %, and 24 % below 8°, mostly upwards. Not applied: less variance but a bias.
+- `R25_C15` position 9: about 2.8 N at 10°, against 3.5 to 4.7 N in the other positive positions, not explained. Ignored (one position).
+- C05: about 1 N or less up to 22°, while the load cells drift by up to 0.2 N. Its symmetry cannot be judged at small angles.
+- C10 becomes asymmetric when motor 1 pulls (at 6° and -180°: 1.6 N against 0.8 N). Ignored: probably the non-linearity of the joint or the setup.
+- The same motor 2 angle can give different joint angles on the two sides of a symmetric joint: the strings are not mounted with exactly the same length. This does not affect the angle vs force results.
+- At large angles the string that is not pulled can become tight (up to 3.9 N in the PLA joints, 2.2 N in C05, 1.1 N in C10). This comes from the setup.
+- The highest angles often rest on a single position (no bar).
+
+**Checks:** the forces per angle and the comparison curves match a separate calculation from the source CSVs.
 
 ## 15. Live limit test in one direction of the 2-motor bench: `limit_test2.py`
 

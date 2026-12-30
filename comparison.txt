@@ -36,14 +36,14 @@
 1Dof_L10_R20
 1Dof_L15_R20
 
-# Symmetric center comparison
+# Symmetric center comparison, 1st Dof
 2Dof_L15_R20_C05_1stDof 
 2Dof_L15_R20_C10_1stDof 
 2Dof_L15_R20_C15_1stDof 
 2Dof_L15_R20_C20_1stDof 
 2Dof_L15_R20_C25_1stDof 
 
-# Assymetric center comparison
+# Assymetric center comparison, 1st Dof
 2Dof_L15_R20_C10_1stDof 
 2Dof_L15_R20_CL10_CR15_1stDof 		
 2Dof_L15_R20_CL10_CR20_1stDof 
@@ -53,3 +53,28 @@
 2Dof_L15_R20_C15_1stDof 
 2Dof_L15_R25_C15_1stDof
 2Dof_L15_R30_C15_1stDof
+
+# Symmetric center comparison, 2nd Dof
+2Dof_L15_R20_C05_2ndDof 
+2Dof_L15_R20_C10_2ndDof 
+2Dof_L15_R20_C15_2ndDof 
+2Dof_L15_R20_C20_2ndDof 
+2Dof_L15_R20_C25_2ndDof 
+
+# Assymetric center comparison, 2nd Dof
+2Dof_L15_R20_C10_2ndDof 
+2Dof_L15_R20_CL10_CR15_2ndDof 		
+2Dof_L15_R20_CL10_CR20_2ndDof 
+2Dof_L15_R20_CL10_CR25_2ndDof 
+
+# 1st Dof configs comparison for 2nd Dof
+2Dof_L15_R20_C15_2ndDof 
+2Dof_L15_R25_C15_2ndDof
+2Dof_L15_R30_C15_2ndDof
+
+# Center offset comparison, 2nd Dof
+2Dof_L15_R20_C15_2ndDof 
+2Dof_PLA_CL15_CR45_2ndDof
+2Dof_PLA_CL20_CR40_2ndDof
+2Dof_PLA_CL25_CR35_2ndDof
+

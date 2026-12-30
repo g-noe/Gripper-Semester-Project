@@ -14,5 +14,5 @@
     "3": 80.0
   },
   "formula": "F_L = raw_value / conversion[load_cell] / 1000 * gravity;  F_T = F_L / (2 * cos(theta[load_cell]))",
-  "written": "2026-12-30T14:23:15"
+  "written": "2026-12-30T21:52:06"
 }
