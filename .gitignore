@@ -2,3 +2,4 @@ __pycache__/
 .vscode/
 camera_tests/
 joint_tests/
+analysis/*_raw/**/*.png

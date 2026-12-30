@@ -505,6 +505,46 @@ A summary table is shown per result and position: max angle, median hold angle, 
 - The notebook is saved without outputs.
 - It does **not** read the outputs of `limit_test.py` or the `_homography` files (unless `OUTPUT_SUFFIX = ""`).
 
+### 13.5 1-DOF plots in `analysis/1Dof/` and manual data corrections (2026-12-30)
+
+**Data:** the 12 runs of `joint_tests/1Dof/` (`1Dof_L05_R05` to `1Dof_L15_R20`), with the force conversion of 13.2 (-700 raw/g, 80°).
+
+**Plots:** 26 PNG files, all directly in `analysis/1Dof/` (no sub-folders):
+
+| Plots | File name |
+|---|---|
+| 12 angle vs force, one per run | `<run>_angle_force.png` |
+| 7 comparisons, angle vs force | `<block>_angle_force.png`, e.g. `L05_joints_comparison_angle_force.png` |
+| 7 comparisons, force needed to reach an angle | `<block>_force_to_reach_angle.png` |
+
+- The comparison blocks (L05, L10, L15, R05, R10, R15, R20) come from `comparison.txt` at the repo root: a `#` title line, then one run name per line.
+- Claude made them with a temporary script (**not in the repo**) that ran the notebook's own code with the settings it had that day. Only the titles and file names differ. The notebook was not changed.
+- Settings used: individual plots with outbound + hold + return; both comparison types with **outbound only** (`"phases": ["outbound"]`, `REACH_PHASES = ["outbound"]`); `REACH_METHOD = "interpolate"`, `POSITION_MODE = "mean"`, `DODGE_DEG = 0.0`, targets 2 to 50° every 2°.
+- Reading them: colours repeat after position 10 (tab10). At the highest angles, the mean rests on only one or a few positions. `1Dof_L10_R20` never reaches 50° (drawn as x).
+
+**Sync corrections (4 positions).** Found because their curves or offsets did not match the other positions of the run (usual offset about 1.4 to 1.5 s):
+
+| Run | Position | Old offset (s) | New offset (s) | Return start (video frame) | Cause |
+|---|---|---|---|---|---|
+| `1Dof_L05_R15` | 19 | -0.637 | 1.406 | 494 | a ~1° tracking jitter during the hold was taken for the return |
+| `1Dof_L15_R05` | 14 | 1.100 | 1.485 | 440 | return not detected, default `EXPECTED_VIDEO_DELAY_S` used |
+| `1Dof_L15_R05` | 15 | 1.100 | 1.580 | 449 | same |
+| `1Dof_L15_R15` | 14 | 1.007 | 1.488 | 440 | a ~0.6° angle jump during the hold was taken for the return |
+
+- The return start was read from the angle in `joint_angles.csv`, then checked against the timing of the other positions. Expect an uncertainty of about 0.1 s, similar to the normal spread between positions.
+- Only the rows of these positions were changed, in `force_angle.csv` and `force_angle_converted.csv` (video time, frame, angle, tracking flag) and in `sync_summary.csv` (`method` = `manual (return start read at frame N)`). The forces are unchanged.
+- Not corrected: position 1 of `1Dof_L10_R10`, `1Dof_L10_R20`, `1Dof_L15_R15` and `1Dof_L15_R20` also uses the default 1.1 s delay (return not detected).
+
+**Rejected frames accepted (`1Dof_L15_R05`, positions 14 and 15).** 276 and 255 frames near the top of the movement and in the hold had `tracking_ok = False`, so the angle was interpolated across long gaps (position 14 held at ~38.5° instead of ~40.5°).
+- Their correlation is 0.50 to 0.60. The run seems to have been processed with a limit of 0.6 (**unverified**; `ECC_MIN_CORRELATION` in `video_angle_sync.py` is now 0.4). Their angle is as smooth as in the accepted frames (at most ~0.6° between frames).
+- `angle_deg` was recomputed with all the frames, in `force_angle.csv` and `force_angle_converted.csv` only. `frame_tracking_ok` still says `False` for these frames, and `joint_angles.csv` is unchanged.
+- Positions 13, 16, 17 and 18 of that run also have rejected frames. They were left as they are (effect below 0.5°).
+
+**Caution:**
+- **Running `video_angle_sync.py` again on these three runs overwrites the corrections**; they must then be checked and redone. Running the notebook is safe: it only rewrites the converted files from `force_angle.csv`.
+- `sync_position_N.png` of the four positions was redrawn with the corrected sync; `video_N_tracked.mp4` still shows the old one.
+- `joint_tests/` is not in git, so the corrections and the original values are not versioned.
+
 ## 14. Two motors, three load cells: `force_test2.py` and `ReadLoadCell2.ino`
 
 **Name:** the script was written as `force_test_2.py`. On 2026-12-16 the user renamed it `force_test2.py` (and `results_analysis_2.ipynb` to `results_analysis2.ipynb`). This followed a mix-up about a separate single-direction force test, which the user then deleted. Only the file name changed: the output CSV is still `force_test_2.csv` (`OUTPUT_CSV`), so `video_angle_sync2.py`, `video_angle_sync_homography2.py` and the notebook still read the runs as before. The docstrings, comments and messages of those scripts, of `limit_test2.py` and of `ReadLoadCell2.ino` were updated to the new name the same day (text only, no code change).
@@ -591,13 +631,13 @@ Written on 2026-12-15 at the user's request. Copies of `video_angle_sync.py` (se
 Written on 2026-12-16 at the user's request ("quick first iteration"). Built from `results_analysis.ipynb` (section 13). It keeps that notebook's look, helper names and settings style. It is saved without outputs.
 
 - **Input:** `force_angle.csv` + `sync_summary.csv` (from `video_angle_sync2.py`) or `force_angle_homography.csv` + `sync_summary_homography.csv` (from `video_angle_sync_homography2.py`, same columns + `bend_direction`). Found automatically in each folder by `find_outputs` (`OUTPUT_VERSIONS`), with no setting; this replaced `OUTPUT_SUFFIX` on 2026-12-16. If a folder has both versions, the one with the most recent `force_angle` file is used. The file and script read are printed for each result. If a column from `force_test_2.csv` is missing, the result is skipped with a message.
-- **Results:** `JOINT_TESTS_DIR = Path(".")`; the runs test1, test2 (from `video_angle_sync2.py`) and test3 (from `video_angle_sync_homography2.py`, 14 positions, motor 1 also moves) are at the repo root, not in `joint_tests/`. The user edits `RESULTS` and the conversion factors in the notebook (e.g. load cell 1 = -715, load cell 3 = -730 raw/g on 2026-12-16).
+- **Results:** `JOINT_TESTS_DIR = Path(".")`; the runs test1, test2 (from `video_angle_sync2.py`) and test3 (from `video_angle_sync_homography2.py`, 14 positions, motor 1 also moves) were at the repo root when the notebook was written; they are now in `joint_tests/General_tests/temp/`. As of 2026-12-30 the notebook still has `JOINT_TESTS_DIR = Path(".")` and `RESULTS = ["test3"]`, which finds nothing: set the folder first, e.g. `Path("joint_tests/2Dof_2ndDof")` for the 13 second-DOF runs, and the run names in `RESULTS` and `FORCE_AT_ANGLE_PLOTS`. The user edits `RESULTS` and the conversion factors in the notebook.
 - **Phases:** `phase` from `force_test2.py` is kept as `motor_phase`. It is grouped into `phase` = outbound (`out_*`), hold, or return (`back_*`) through `PHASE_GROUPS`.
 - **Bend side:** `hold_angle` = median angle of the hold, per position. Plot settings accept `"positive"` / `"negative"` as positions, meaning a hold angle beyond ±`BEND_SIDE_MIN_DEG` (0.5).
-- **Force conversion:** same formulas as section 13.2, with one value per load cell: `LOAD_CELL_CONVERSION = {1: -700, 2: -700, 3: -700}` and `STRING_ANGLE_DEG = {1: 80, 2: 80, 3: 80}`. These are the 1-DOF bench values, copied as placeholders; **the user must check them** for the 2-motor bench.
+- **Force conversion:** same formulas as section 13.2, with one value per load cell: `LOAD_CELL_CONVERSION = {1: -715, 2: -700, 3: -730}` raw per g (set by the user on 2026-12-16; it was -700 for all three at first) and `STRING_ANGLE_DEG = {1: 80, 2: 80, 3: 80}` (the 1-DOF bench value; the notebook still has a comment asking to check the values for each load cell of the 2-motor bench).
   - `FORCE_TO_PLOT` = `"string"` (F_T) or `"load_cell"` (F_L).
   - A raw option was dropped: raw values are negative under tension, so "max force applied" would be wrong.
-  - No converted CSV is written.
+  - Written in each run folder since 2026-12-30 (user's request), as in section 13.2: `force_angle_converted.csv` (all columns of the source CSV + `load_cell_force_FL_N` + `string_force_FT_N`) and `force_conversion.json` (the parameters used, per load cell). The source is `force_angle.csv` or `force_angle_homography.csv`, whichever `find_outputs` selected; the output name is the same in both cases and `source_csv` in the JSON says which one was used.
   - Summary table: one row per position, with the targets, hold angle, max force of each load cell and sync method.
 - **Plot 1, angle vs force (one figure per result):**
   - Encoding: colour = position (tab10 by position number, so hiding positions does not change colours); line style + marker = load cell (`LOAD_CELL_STYLE`). Outbound = line, hold = open markers only, return = faded line (`RETURN_ALPHA`). The legend is outside the axes, on the right.

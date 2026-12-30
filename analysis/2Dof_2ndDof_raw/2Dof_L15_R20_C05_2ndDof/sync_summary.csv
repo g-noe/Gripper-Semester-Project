@@ -1,0 +1,13 @@
+position_number,motor1_target_deg,motor2_target_deg,force_event,force_event_time_s,video_event_time_s,video_event_frame,plateau_angle_deg,offset_s,method,candidates_found,n_frames,fps,frames_tracked_ok_percent
+1,0.0,40.0,motor 2 starts going back,16.3364,17.7027,221,7.4969,1.3662,detected,1,236,12.484,100.0
+2,0.0,-40.0,motor 2 starts going back,16.3291,17.7027,221,-7.1972,1.3735,detected,1,236,12.484,100.0
+3,0.0,80.0,motor 2 starts going back,17.2402,18.6639,233,15.7787,1.4237,detected,1,259,12.484,100.0
+4,0.0,-80.0,motor 2 starts going back,17.2384,18.5037,231,-14.4253,1.2653,detected,1,258,12.484,100.0
+5,0.0,120.0,motor 2 starts going back,18.1476,19.5435,244,24.1439,1.3959,detected,1,281,12.485,100.0
+6,0.0,-120.0,motor 2 starts going back,18.1446,19.5435,244,-22.2247,1.3989,detected,1,281,12.485,100.0
+7,0.0,160.0,motor 2 starts going back,19.0532,20.4261,255,32.7359,1.3729,detected,1,303,12.484,100.0
+8,0.0,-160.0,motor 2 starts going back,19.0530,20.4261,255,-28.7168,1.3731,detected,1,303,12.484,100.0
+9,0.0,200.0,motor 2 starts going back,19.8483,21.3874,267,39.7890,1.5391,detected,1,326,12.484,100.0
+10,0.0,-200.0,motor 2 starts going back,19.8490,21.4675,268,-33.9811,1.6184,detected,1,326,12.484,100.0
+11,0.0,240.0,motor 2 starts going back,20.8667,22.3486,279,42.8850,1.4819,detected,1,349,12.484,100.0
+12,0.0,-240.0,motor 2 starts going back,20.7531,22.5088,281,-37.9809,1.7558,detected,1,348,12.484,100.0

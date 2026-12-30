@@ -1,0 +1,21 @@
+position_number,motor1_target_deg,motor2_target_deg,force_event,force_event_time_s,video_event_time_s,video_event_frame,plateau_angle_deg,offset_s,method,candidates_found,n_frames,fps,frames_tracked_ok_percent
+1,0.0,40.0,motor 2 starts going back,16.3355,,,,1.1000,expected delay (not detected),0,314,16.639,100.0
+2,0.0,-40.0,motor 2 starts going back,16.3280,17.7895,296,-3.1368,1.4615,detected,1,314,16.639,100.0
+3,0.0,80.0,motor 2 starts going back,17.2361,18.7511,312,5.4818,1.5150,detected,1,344,16.639,100.0
+4,0.0,-80.0,motor 2 starts going back,17.2373,18.7523,312,-6.5054,1.5150,detected,1,344,16.638,100.0
+5,0.0,120.0,motor 2 starts going back,18.1398,19.7127,328,9.3845,1.5729,detected,1,374,16.639,100.0
+6,0.0,-120.0,motor 2 starts going back,18.1427,19.5925,326,-10.4002,1.4498,detected,1,375,16.639,100.0
+7,0.0,160.0,motor 2 starts going back,19.0508,20.5541,342,13.5412,1.5033,detected,1,404,16.639,100.0
+8,0.0,-160.0,motor 2 starts going back,19.0475,20.4351,340,-13.2877,1.3876,detected,1,405,16.638,100.0
+9,0.0,200.0,motor 2 starts going back,19.9388,21.4569,357,18.1398,1.5181,detected,1,434,16.638,100.0
+10,0.0,-200.0,motor 2 starts going back,19.9398,21.3354,355,-17.5179,1.3956,detected,1,434,16.639,100.0
+11,0.0,240.0,motor 2 starts going back,20.7475,22.4186,373,22.0694,1.6711,detected,1,465,16.638,100.0
+12,0.0,-240.0,motor 2 starts going back,20.7447,22.2369,370,-21.1807,1.4922,detected,1,464,16.639,100.0
+13,0.0,250.0,motor 2 starts going back,21.0850,22.7177,378,23.1781,1.6327,detected,1,472,16.639,100.0
+14,0.0,-280.0,motor 2 starts going back,21.7647,23.1370,385,-24.4800,1.3723,detected,1,494,16.640,100.0
+15,0.0,260.0,motor 2 starts going back,21.3102,22.9581,382,23.7755,1.6480,detected,1,480,16.639,100.0
+16,0.0,-320.0,motor 2 starts going back,22.6734,24.1000,401,-28.1241,1.4266,detected,1,524,16.639,100.0
+17,0.0,270.0,motor 2 starts going back,21.5371,23.1985,386,24.6467,1.6615,detected,1,487,16.639,100.0
+18,0.0,-360.0,motor 2 starts going back,23.5799,25.0015,416,-31.1819,1.4216,detected,1,554,16.639,100.0
+19,0.0,280.0,motor 2 starts going back,21.7672,23.3774,389,25.3233,1.6102,detected,1,494,16.640,100.0
+20,0.0,-400.0,motor 2 starts going back,24.4838,26.0232,433,-33.6688,1.5394,detected,1,586,16.639,100.0

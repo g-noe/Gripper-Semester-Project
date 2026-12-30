@@ -1,0 +1,10 @@
+{
+  "source_csv": "force_angle.csv",
+  "converted_csv": "force_angle_converted.csv",
+  "load_cell_conversion_raw_per_gram": -700.0,
+  "gravity_m_per_s2": 9.81,
+  "force_unit": "N",
+  "string_angle_theta_deg": 80.0,
+  "formula": "F_L = raw_value / conversion / 1000 * gravity;  F_T = F_L / (2 * cos(theta))",
+  "written": "2026-12-30T16:39:00"
+}
