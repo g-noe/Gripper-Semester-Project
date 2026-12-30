@@ -517,7 +517,7 @@ A summary table is shown per result and position: max angle, median hold angle, 
 | 7 comparisons, angle vs force | `<block>_angle_force.png`, e.g. `L05_joints_comparison_angle_force.png` |
 | 7 comparisons, force needed to reach an angle | `<block>_force_to_reach_angle.png` |
 
-- The comparison blocks (L05, L10, L15, R05, R10, R15, R20) come from `comparison.txt` at the repo root: a `#` title line, then one run name per line.
+- The comparison blocks (L05, L10, L15, R05, R10, R15, R20) come from `comparison.txt` at the repo root: a `#` title line, then one run name per line. The file lists all the comparisons made so far: these 7 blocks first, then the 3 blocks of the 1st Dof (13.6).
 - Claude made them with a temporary script (**not in the repo**) that ran the notebook's own code with the settings it had that day. Only the titles and file names differ. The notebook was not changed.
 - Settings used: individual plots with outbound + hold + return; both comparison types with **outbound only** (`"phases": ["outbound"]`, `REACH_PHASES = ["outbound"]`); `REACH_METHOD = "interpolate"`, `POSITION_MODE = "mean"`, `DODGE_DEG = 0.0`, targets 2 to 50° every 2°.
 - Reading them: colours repeat after position 10 (tab10). At the highest angles, the mean rests on only one or a few positions. `1Dof_L10_R20` never reaches 50° (drawn as x).
@@ -543,7 +543,31 @@ A summary table is shown per result and position: max angle, median hold angle, 
 **Caution:**
 - **Running `video_angle_sync.py` again on these three runs overwrites the corrections**; they must then be checked and redone. Running the notebook is safe: it only rewrites the converted files from `force_angle.csv`.
 - `sync_position_N.png` of the four positions was redrawn with the corrected sync; `video_N_tracked.mp4` still shows the old one.
-- `joint_tests/` is not in git, so the corrections and the original values are not versioned.
+- `joint_tests/` is not in git. The corrected CSVs are versioned through their copies in `analysis/1Dof_raw/`; the original (uncorrected) values are not versioned.
+
+### 13.6 1st Dof plots of the 2-DOF joints in `analysis/2Dof_1stDof/` (2026-12-30)
+
+**Data:** the 10 runs of `joint_tests/2Dof_1stDof/` (10 positions each, one motor and one load cell). The 1st Dof behaves like a 1-DOF joint, so the files, the force conversion (-700 raw/g, 80°) and the notebook are those of 13.1 to 13.3.
+
+**Plots:** 16 PNG files, directly in the folder: 10 `<run>_angle_force.png`, and for each block of `comparison.txt` one `<block>_angle_force.png` and one `<block>_force_to_reach_angle.png`.
+
+| Block | Runs (`2Dof_L15_..._1stDof`) |
+|---|---|
+| Symmetric center | `R20_C05`, `R20_C10`, `R20_C15`, `R20_C20`, `R20_C25` |
+| Asymmetric center | `R20_C10`, `R20_CL10_CR15`, `R20_CL10_CR20`, `R20_CL10_CR25` |
+| 1st Dof configs | `R20_C15`, `R25_C15`, `R30_C15` |
+
+- Same method and settings as 13.5 (temporary script, not in the repo), except the **targets: 2 to 30° every 2°**. 30° was chosen among 30 / 32 / 34 because 5 of the 10 runs reach it outbound (`R20_C20` stops at 29.9°), while only `R20_CL10_CR15` reaches 32 and 34°.
+- `comparison.txt` spells it "Assymetric"; the titles and file names use "Asymmetric".
+
+**Data checks: no correction was needed or made.**
+- Detected sync offsets are all between 1.34 and 1.67 s, and no frame was rejected by the tracking.
+- The return was not detected in 7 low positions, which use the default 1.1 s delay: position 1 of `R20_C05`, `R20_C10`, `R20_CL10_CR20`, `R20_CL10_CR25` and `R30_C15`, and position 2 of `R20_C05` and `R20_C10`. They stay below 2° and about 1 N, so the effect is negligible.
+
+**Reading the plots:**
+- `R20_C05` and `R20_C10` seem to start with more string slack: the joint starts bending about 1 s later than in most other runs, and position 1 does not bend it (0 N, the joint only wobbles by less than 1°). This probably explains at least part of why they stop at about 27°, so 27° should not be read as their mechanical limit.
+- `R30_C15` only reaches 23.5°, at about 34 N (x from 24° up). Its curves are regular, so this looks like real stiffness.
+- At 28 and 30°, each mean rests on only one or two positions.
 
 ## 14. Two motors, three load cells: `force_test2.py` and `ReadLoadCell2.ino`
 

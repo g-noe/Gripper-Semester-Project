@@ -1,0 +1,55 @@
+# L05 joints comparison
+1Dof_L05_R05
+1Dof_L05_R10
+1Dof_L05_R15
+1Dof_L05_R20
+
+# L10 joints comparison
+1Dof_L10_R05
+1Dof_L10_R10
+1Dof_L10_R15
+1Dof_L10_R20
+
+# L15 joints comparison
+1Dof_L15_R05
+1Dof_L15_R10
+1Dof_L15_R15
+1Dof_L15_R20
+
+# R05 joints comparison
+1Dof_L05_R05
+1Dof_L10_R05
+1Dof_L15_R05
+
+# R10 joints comparison
+1Dof_L05_R10
+1Dof_L10_R10
+1Dof_L15_R10
+
+# R15 joints comparison
+1Dof_L05_R15
+1Dof_L10_R15
+1Dof_L15_R15
+
+# R20 joints comparison
+1Dof_L05_R20
+1Dof_L10_R20
+1Dof_L15_R20
+
+# Symmetric center comparison
+2Dof_L15_R20_C05_1stDof 
+2Dof_L15_R20_C10_1stDof 
+2Dof_L15_R20_C15_1stDof 
+2Dof_L15_R20_C20_1stDof 
+2Dof_L15_R20_C25_1stDof 
+
+# Assymetric center comparison
+2Dof_L15_R20_C10_1stDof 
+2Dof_L15_R20_CL10_CR15_1stDof 		
+2Dof_L15_R20_CL10_CR20_1stDof 
+2Dof_L15_R20_CL10_CR25_1stDof 
+
+# 1st Dof configs comparison
+2Dof_L15_R20_C15_1stDof 
+2Dof_L15_R25_C15_1stDof
+2Dof_L15_R30_C15_1stDof
