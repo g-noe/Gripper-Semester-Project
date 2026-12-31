@@ -16,7 +16,7 @@ A Python script runs a mechanical test on a **flexible joint** (3D-printed: a fi
 - A variant, `video_angle_sync_homography.py` (section 12), does the same for joints whose moving part also tilts out of the image plane (2-DOF joints).
 - An **analysis notebook**, `results_analysis.ipynb` (section 13), converts the forces to newtons and plots angle vs force for one or several runs.
 - A **live limit test** (`limit_test.py`, section 11) pulls the joint slowly, measures its angle live from the camera, and stops the motor when the joint reaches its maximum angle (end of stroke).
-- **Mathematical models** (section 16) describe the angle vs force curve of each joint. Three general models also predict the curve of a joint that was never measured, from its geometry: one for the 1Dof joints, and one for each Dof of the 2Dof joints.
+- **Mathematical models** (section 16) describe the angle vs force curve of each joint. Three general models also predict the curve of a joint that was never measured, from its geometry: one for the 1Dof joints, and one for each Dof of the 2Dof joints. They describe one direction pulled at a time: 16.7 compares them with tests where both directions are pulled.
 
 Design principle from the user: **nothing slow (CSV writing, video encoding) may happen while the motor moves or while the load cell is measured.** Data is kept in RAM during the movement and written when the motor is back at the origin.
 
@@ -59,7 +59,7 @@ Repository: git repo `Gripper-Semester-Project` (branch `main`). Layout:
 | `comparison.txt` | Blocks of joints compared with each other (a `#` title, then one run name per line), used for the plots and the models. See 13.5 and 14.10. |
 | `analysis/1Dof/`, `analysis/2Dof_1stDof/`, `analysis/2Dof_2ndDof/` | Plots of the test results. See 13.5, 13.6 and 14.10. |
 | `analysis/1Dof_raw/`, `analysis/2Dof_1stDof_raw/`, `analysis/2Dof_2ndDof_raw/` | Versioned copies of the result files of the runs, without the videos. The models are fitted on their `force_angle_converted.csv`. |
-| `analysis/mathematical_models/` | **Mathematical models of the joints** (the ones to use), general models of the 1Dof joints and of both Dof of the 2Dof joints, and their scripts. See section 16. |
+| `analysis/mathematical_models/` | **Mathematical models of the joints** (the ones to use), general models of the 1Dof joints and of both Dof of the 2Dof joints, comparison with the tests where both directions are pulled (`non linear comparison/`), and their scripts. See section 16. |
 | `analysis/mathematical_models_no_correction/`, `analysis/mathematical_models_polynomial/` | Two other solutions, kept to compare. See 16.1. |
 
 Ignored by git (`.gitignore`): `__pycache__/`, `.vscode/`, `camera_tests/`, `joint_tests/`.
@@ -219,8 +219,9 @@ For the **video side** of 2-DOF joints (moving part tilting out of the image pla
 - The user asked for **no homography correction** in `limit_test.py`: keep it on in-plane rotation + translation, like `video_angle_sync.py`.
 - **The 1Dof and the 2Dof joints are two separate groups, with different geometries** (user, 2026-12-31). Never compare their results, and never use one group to check or explain the other. This also holds for the 1st Dof of the 2Dof joints, even if it bends in the same way. For the 1st Dof of the 2Dof joints, starting from the formulas of the 1Dof model is allowed (the user asked for it, see 16.5), with constants fitted on the 2Dof joints only. For the 2nd Dof, the user asked to start from scratch (16.6).
 - **Models of the 2Dof joints** (user, 2026-12-31): no comparison with the slow limit tests for now, because there are few of them and they are not always reliable. Where there is too little data, give the limit and do not invent a conclusion. For example, only a few combinations of L and R were measured: only say that there might be groups and that more data is needed.
+- **Both directions of a 2Dof joint pulled at the same time** (user, 2026-12-31): only a comparison with the general models was asked, without changing them (16.7). At small angles, the general model of the 2nd Dof does not generalize well to this case. A model for both directions is a possible future improvement, not started.
 - For new work on the models, start from `analysis/mathematical_models/` (section 16). Do not change its fitted models or the correction of the delay (`delay_s`) without the user's agreement. **For the 1Dof joints, the 0.25 s is final: never change it** (user, 2026-12-31).
-- The model scripts read the copies of the runs in `analysis/*_raw/`, not `joint_tests/`. If a run is processed again, copy its new files there, then run the scripts again (16.7).
+- The model scripts read the copies of the runs in `analysis/*_raw/`, not `joint_tests/`. If a run is processed again, copy its new files there, then run the scripts again (16.8).
 
 ## 10. Post-processing: `video_angle_sync.py`
 
@@ -450,7 +451,7 @@ pip install opencv-python numpy                      # matplotlib optional (plot
     - Noisier on a small part; worth it only for large tilts or a part far from the image centre.
     - `CAMERA_PRINCIPAL_POINT_PX = None` = image centre.
   - In both cases the camera should look at the joint squarely. Lens distortion is ignored.
-- **Diagnostics** (not measurements): `scale` (apparent size change) and `tilt_estimate_deg` (unsigned, very imprecise below ~10°).
+- **Diagnostics** (not measurements): `scale` (apparent size change) and `tilt_estimate_deg` (unsigned, very imprecise below ~10°). Do not use this estimate as an out-of-plane angle: in the tests where motor 1 pulls, it gives 19 to 26° for all the targets from -45 to -180°, while the angle measured in 16.7 goes from 3 to 17°.
 - **Tracking:**
   - The search area follows the part (`SEARCH_AREA_FOLLOWS_PART`, `TRACK_MARGIN_PX = 40`), with motion prediction.
   - When a frame fails, or its correlation is below `RETRY_BELOW_CORRELATION`, it is aligned again: first with rotation + translation (`RETRY_WITH_EUCLIDEAN_PREALIGN`), then with the full model from there. The best result is kept.
@@ -758,7 +759,7 @@ In C10 / C15 / C20, motor 1 goes from 0 to -180° (out-of-plane tilt) and motor 
   - Offsets of 1.8-2.1 s: `PLA_CL20_CR40` positions 17 and 19, `PLA_CL25_CR35` positions 11, 13 and 15, `L15_R20_C05` position 12 (milder).
   - Hold angles are not affected. While the joint moves, the angle paired with each force can be about 3-4° off, which matters for the angle vs force curves.
 - **`L15_R20_C20` position 54:** offset 2.66 s, a wrong detection (hold angle 2.0°, right at the limit).
-- **Fix offered by Claude, not done:** use about 1.4 s when the detected offset is far from it, in both sync scripts, and update the CSVs and plots without redoing the tracking. Only the models are corrected, for 7 pulls of `PLA_CL20_CR40` and `PLA_CL25_CR35` (user's choice, 2026-12-31, see 16.1).
+- **Fix offered by Claude, not done:** use about 1.4 s when the detected offset is far from it, in both sync scripts, and update the CSVs and plots without redoing the tracking. Only the models are corrected, for 7 pulls of `PLA_CL20_CR40` and `PLA_CL25_CR35` (user's choice, 2026-12-31, see 16.1). The comparison of 16.7 also uses the usual offset, for the 28 positions above and `C20` position 54, without changing the files.
 
 **Residual bending:** after large pulls the joint has not fully returned when the next video starts. With `REFERENCE_MODE = "each_video"` the zero moves with it, by up to 2.6° compared with video_1 (`CL10_CR20` position 12), so those hold angles are slightly overestimated. A longer `ORIGIN_WAIT_S` would reduce it in future tests.
 
@@ -876,7 +877,7 @@ The user also added ", 1st Dof" to the names of the two older center blocks, so 
 - **The zero moves between videos** (`REFERENCE_MODE = "each_video"`), by up to 3.3° compared with video 1 (C10), because the joint does not fully return after a large pull. Positions of the same run therefore differ (median spread 15 %). A common zero (with one sync offset per run) would bring this down to 6 % but shift the forces by about 11 %, and 24 % below 8°, mostly upwards. Not applied: less variance but a bias.
 - `R25_C15` position 9: about 2.8 N at 10°, against 3.5 to 4.7 N in the other positive positions, not explained. Ignored (one position).
 - C05: about 1 N or less up to 22°, while the load cells drift by up to 0.2 N. Its symmetry cannot be judged at small angles.
-- C10 becomes asymmetric when motor 1 pulls (at 6° and -180°: 1.6 N against 0.8 N). Ignored: probably the non-linearity of the joint or the setup.
+- C10 becomes asymmetric when motor 1 pulls (at 6° and -180°: 1.6 N against 0.8 N). Ignored at that time: probably the non-linearity of the joint or the setup. Explained on 2026-12-31 (16.7): before motor 2 pulls, the string of the 1st direction already moves this joint by about 1.5° towards the negative side. Counted from there, both sides need nearly the same force (1.5 and 1.6 N at 5° and -180°).
 - The same motor 2 angle can give different joint angles on the two sides of a symmetric joint: the strings are not mounted with exactly the same length. This does not affect the angle vs force results.
 - At large angles the string that is not pulled can become tight (up to 3.9 N in the PLA joints, 2.2 N in C05, 1.1 N in C10). This comes from the setup.
 - The highest angles often rest on a single position (no bar).
@@ -959,7 +960,7 @@ Written on 2026-12-16. The user wrote the name as "limite_test2"; Claude named i
 - **Signs of the delay:** at the start of the return, the joint moves back before the force drops. After the pull, the force keeps rising while the joint does not move any more. A part of the delay is certain: each force value is the mean of the last 0.22 s.
 - **Effect on the models** (with the 7 pulls of 16.1): the curves move by 1.2 to 1.4° towards smaller angles. The same angle needs more force, mostly at small angles (+29 to +72 % at 5°, +7 to +12 % at 20°). The stiffness of the main zone changes by 2 to 5 % only.
 - **1Dof joints: 0.25 s is final (user, 2026-12-31), never change it.** Later checks (one joint pulled at 5 speeds, shape of the curves of the slow limit tests) gave 0.4 to 0.5 s, but with 0.4 s the forces would only rise by about 3 %.
-- **2Dof joints: open question.** With 0.4 s instead of 0.25 s, the forces at 5 / 10 / 20° would rise by 32 / 14 / 5 % for the 1st Dof and 25 / 12 / 5 % for the 2nd Dof. The user knows this and has not decided for these joints: the correction stays at 0.25 s. If it changes, the general models of 16.5 and 16.6 must be fitted again. With 0.4 s, the start angle of the 1st Dof would be 2.4° instead of 2.8° and its k1 4 % higher, and the k of the 2nd Dof 7 % higher.
+- **2Dof joints: open question.** With 0.4 s instead of 0.25 s, the forces at 5 / 10 / 20° would rise by 32 / 14 / 5 % for the 1st Dof and 25 / 12 / 5 % for the 2nd Dof. The user knows this and has not decided for these joints: the correction stays at 0.25 s. If it changes, the general models of 16.5 and 16.6 must be fitted again, and the comparison of 16.7 made again. With 0.4 s, the start angle of the 1st Dof would be 2.4° instead of 2.8° and its k1 4 % higher, and the k of the 2nd Dof 7 % higher.
 
 ### 16.3 General model of the 1Dof joints
 
@@ -1118,6 +1119,7 @@ Made on 2026-12-31, with motor 1 at 0 only. The user asked to start from scratch
   - Range: 0.5 to 2.5 cells on each side of the 2nd direction, strings at 1.5 to 4.5 cells from the center, angles up to about 30° (measured up to 24° for `C20` and 17° for `C25`).
   - Above the knee: only 31 of the 700 points, on six sides. The error is about 3° there for a joint not used for the fit.
   - At 10°, the predicted force is 33 % too low to 38 % too high, which is about 2° of angle. At 20°, it is within 16 % of the fitted models.
+  - Only when the 1st direction is not pulled, or a little (out-of-plane angle up to about 4°). With a stronger pull, the model does not generalize well below about 15° (16.7).
 - **Findings on these joints:**
   - `L15_R20_C15` is softer than the model, by up to 4° at the end of its curve. The `PLA` joints have the same cells and follow the formula on average, so it could come from this print (not verified).
   - `PLA_CL25_CR35` needs nearly the same force on both sides. Not explained.
@@ -1141,13 +1143,64 @@ Made on 2026-12-31, with motor 1 at 0 only. The user asked to start from scratch
 - **Not compared with the slow limit tests** (user, see section 9).
 - **Checks done once by Claude with temporary scripts (not in the repo):** the choice of the formulas repeated without each joint, the errors in force and on each side of the knee, and the results about the pulls and the delay (sections 3, 7, 8 and 9 of the `.md`).
 
-### 16.7 Status and next steps
+### 16.7 Comparison: 2nd Dof while the 1st direction is pulled (`non linear comparison/`)
 
-- **Git:** the general models of the 1Dof joints and of the 1st Dof are in the commit `8e71ca9` (2026-12-31). The general model of the 2nd Dof and the correction of the 7 pulls (16.1) came after it.
-- **To run everything again,** from the root of the repo and in this order: `fit_models.py`, `general_model_1Dof.py`, `general_model_1Dof_study.py`, `general_model_2Dof_1stDof.py`, `general_model_2Dof_1stDof_study.py`, `general_model_2Dof_2ndDof.py`, `general_model_2Dof_2ndDof_study.py`. They read `force_angle_converted.csv` in `analysis/*_raw/`, and `comparison.txt`. The three study scripts also need the videos of `joint_tests/`. They never write the `.md` files, so the tables must be updated if the values change.
+Made on 2026-12-31. The general models of 16.5 and 16.6 were made with one direction pulled at a time. The user asked to compare them with the tests of `C10`, `C15` and `C20` (all `L15_R20`) where both directions are pulled: motor 1 pulls the 1st direction and keeps it pulled, then motor 2 pulls the 2nd direction. **This is only a comparison: the models were not changed** (user). What does not generalize well must be clearly stated, as a limit of the work and for future improvements.
+
+**General model of the 2nd Dof (16.6): it generalizes only partly.**
+
+| 1st Dof position (motor 1 target) | 1 (0°) | 2 (-45°) | 3 (-90°) | 4 (-135°) | 5 (-180°) |
+|---|---|---|---|---|---|
+| Out-of-plane angle in the videos, `C10` / `C15` / `C20` | 0° | 3.6 / 3.0 / 3.0° | 7.7 / 5.9 / 7.8° | 12.1 / 9.8 / 12.1° | 16.8 / 14.4 / 15.6° |
+| Error of the model up to 10° (RMS of the 6 sides) | 0.7° | 0.9° | 2.0° | 2.4° | 3.1° |
+| Error of the model above 10° | 1.6° | 1.5° | 1.6° | 1.7° | 2.0° |
+| Measured force / force of the model at 5° (mean) | 0.9 | 1.1 | 1.7 | 1.9 | 2.1 |
+| Power of the angle that fits the curves best (mean) | 1.47 | 1.39 | 1.17 | 1.12 | 0.99 |
+
+- **It works** in position 2, and above about 15° in all the positions (error above 15°: 1.5 to 1.8°, and 1.8° in position 1).
+- **It does not generalize well** at small angles from position 3 on. The joints need more force than the model, so the predicted angle is too large. Worst case: positive side of `C10` in position 5, with 3.1 times the force of the model at 5° and an error of 5.6° at 3°. `C15` still follows the model in position 3.
+- **The curve changes its shape:** the soft start disappears and the force becomes proportional to the angle (0.242 / 0.485 / 1.09 N/deg for `C10` / `C15` / `C20` in position 5). The ratio between the joints stays the same. The reason is not known. A hypothesis, not verified: the string of the 1st direction presses the two parts together.
+- **The two directions are not independent,** so the two general models cannot simply be used side by side for a joint bent in both directions.
+- **The string of the 1st direction also moves the 2nd Dof** before motor 2 pulls, by 0.2 to 1.5° on average towards the negative side. This explains the asymmetry of `C10` (14.10).
+
+**Out-of-plane angle from the force of the 1st direction (general model of 16.5):**
+
+- **At the end of the pull of motor 1,** the model is 1.8° above the videos on average: at most 2.7° in positions 2 to 4, and 4.7° in position 5 (`C10` and `C20`). For the same force, it is up to 3.5° above the tests of the 1st direction.
+- **Reason:** at the end of a pull, the joint nearly stops while the force still rises. During the pull, the model is right on average (RMS error 1.7°).
+- **The force must be read at the end of the pull.** During the hold, it falls by 23 to 29 % in 15 s while the joint does not move, and it changes again while motor 2 pulls.
+
+**Out-of-plane angle in the videos:**
+
+- `tilt_estimate_deg` cannot be used for it: 19 to 26° at the end of the pull for all the motor 1 targets from -45 to -180°, and 4 to 15° at rest.
+- `out_of_plane_videos.py` uses the outline of the moving part instead. The side videos of the 1st Dof tests give the position of the part for each angle. The outline that the front camera should see is then calculated for each angle and compared with the image.
+- These angles are precise to about 1.5° and probably a little too small. They are not a reference for correcting a model.
+- The part does not come back completely between two pulls: in position 5, it is still bent out of the plane by 1.2 to 1.6° at the start of the pulls, compared with the first pull.
+
+**Choices made by Claude** (the conclusion is the same without them):
+
+- The angle of the 2nd Dof is counted from the start of each video, before both pulls. The other choice is the position just before motor 2 pulls.
+- The angle of 29 pulls is read again with the usual offset of the run: the 28 positions that use 1.1 s and `C20` position 54 (14.8). This is only done in this comparison, the files are not modified.
+
+**Files** in `analysis/mathematical_models/non linear comparison/`:
+
+| File | Content |
+|---|---|
+| `non_linear_comparison.md` | Written for the user's report: results, measurement in the videos and its checks, effect of the choices, limits and future improvements. Its last section lists the checks done once by Claude with temporary scripts (not in the repo) |
+| `non_linear_comparison.py` | Comparison with the two general models (about 10 s): 3 figures, `non_linear_comparison.csv` and `out_of_plane_angle.csv`. The constants of the general models are written at the top (`FIRST_MODEL`, `SECOND_MODEL`): change them if these models are fitted again |
+| `out_of_plane_videos.py` | Out-of-plane angle in the videos (about 1 minute, needs the videos of `joint_tests/`): `out_of_plane_videos.csv`, which the other script reads, and `out_of_plane_videos.png` |
+
+### 16.8 Status and next steps
+
+- **Git:** the general models of the 1Dof joints and of the 1st Dof are in the commit `8e71ca9` (2026-12-31). The general model of the 2nd Dof and the correction of the 7 pulls (16.1) are in the commit `7efdfab` (2026-12-31). The comparison of 16.7 came after it.
+- **To run everything again,** from the root of the repo and in this order: `fit_models.py`, `general_model_1Dof.py`, `general_model_1Dof_study.py`, `general_model_2Dof_1stDof.py`, `general_model_2Dof_1stDof_study.py`, `general_model_2Dof_2ndDof.py`, `general_model_2Dof_2ndDof_study.py`, then `out_of_plane_videos.py` and `non_linear_comparison.py` in `non linear comparison/`. They read `force_angle_converted.csv` in `analysis/*_raw/`, and `comparison.txt`. The three study scripts and `out_of_plane_videos.py` also need the videos of `joint_tests/`. They never write the `.md` files, so the tables must be updated if the values change.
 - **Ideas of joints to print and measure:**
   - 1Dof: `L20_R10`. It tests the formulas outside the measured range, with moderate forces (about 30 N at 40°).
   - 2Dof: `L15_R30_C10`, to know if the effects of both directions multiply. 1st Dof: k1 = 1.10 N/deg with the model, 1.39 if the C cells are an offset. 2nd Dof: k = 0.064 N/deg^1.5 with the model, 0.078 with the springs.
   - 2Dof: `L10_R20_C15`, to know if the left cells count as much as the right ones. 1st Dof: k1 = 0.43 N/deg with the model, 0.53 with the springs, 0.68 if only the right cells count. 2nd Dof: k = 0.104 N/deg^1.5 with the model, 0.110 with the springs, 0.080 with the product `x * y`.
   - 2Dof, 2nd Dof: `L15_R20_C20` with the strings at 2.0 and 4.0 cells from the center, to know if their distance acts in the same way with other cells (k = 0.349 N/deg^1.5 on the left and 0.174 on the right with the model).
   - 2Dof, 2nd Dof: a second print of `L15_R20_C15`, to know if it is softer than the model because of its print.
+- **Ideas of tests with both directions pulled (16.7):**
+  - An asymmetric joint, a `PLA` joint and a joint with other L and R cells.
+  - Positions of the 1st Dof between 4 and 8° of out-of-plane angle, where the model of the 2nd Dof stops working for `C10` and `C20`.
+  - The 2nd direction pulled first, to know if the order matters.
+  - A second camera on the side, to measure the out-of-plane angle directly, also while motor 2 pulls.

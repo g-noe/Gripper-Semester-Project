@@ -478,7 +478,8 @@ The second check was done once and is not in the scripts. The same goes for the 
 - **The angle is counted from the position just before the pull.** Between the pulls of a test, the joints do not come back exactly to the same position: it moves between −3.0 and +2.6° compared with the first one. For the same angle, the second half of the pulls also needs less force than the first half (16 % less at 10°, 11 % less at 20°). The model describes the mean of the pulls.
 - **The delay of the force** of 0.25 s is an estimate. With 0 s and 0.4 s instead, the error on the 13 joints is 1.3° in both cases, and k changes by −11 and +7 %. The power of the angle depends on it: a free fit gives 1.62 with 0 s and 1.37 with 0.4 s.
 - **Synchronization of the pulls.** Four other pulls have an offset that is 0.2 to 0.4 s longer than usual: positions 10 and 12 of `L15_R20_C05`, 11 of `L15_R20_C10` and 12 of `L15_R20_C15`. They were not corrected. With this correction, a would change by less than 1 %. Only the end of the curve would become steeper (e = 56 instead of 44), and `L15_R20_C05` would be predicted less well when it is not used (3.7° instead of 2.4°).
-- **Same conditions as the tests:** same cells, material and print settings, only the bending movement (outbound) at about 5 deg/s, and only the 2nd direction, while the 1st one is not pulled.
+- **Same conditions as the tests:** same cells, material and print settings, and only the bending movement (outbound) at about 5 deg/s.
+- **Only the 2nd direction is pulled.** Three joints were also tested while the 1st direction was pulled. For small angles, the model does not generalize well to this case: with a strong pull of the 1st direction, the joints need about twice the predicted force at 5°. Above about 15°, the model is as good as without this pull. The details are in the [non linear comparison](non%20linear%20comparison/non_linear_comparison.md).
 
 ## 10. Scripts
 
