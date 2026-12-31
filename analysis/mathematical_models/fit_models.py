@@ -33,16 +33,20 @@ import pandas as pd
 #   form:    "linear zones" or "polynomial"
 #   delay_s: delay of the force values compared with the angle, to correct (s). 0 = data of the analysis unchanged
 #            mathematical_models: 0.25 s is final for the 1-DOF joints, do not change it
+#   late:    optional, True = also correct the pulls of LATE_PULLS
 #   title:   end of the title of the figures
 #   name:    name of the model in the legends
 #   first:   optional, to also draw the first solution (dashed) in the figure of each joint: its name in the legend
 SOLUTIONS = {
     "mathematical_models_no_correction": {"form": "linear zones", "delay_s": 0.0, "title": "model vs measurements", "name": "model"},
-    "mathematical_models": {"form": "linear zones", "delay_s": 0.25, "title": "model vs measurements", "name": "model"},
+    "mathematical_models": {"form": "linear zones", "delay_s": 0.25, "late": True, "title": "model vs measurements", "name": "model"},
     "mathematical_models_polynomial": {"form": "polynomial", "delay_s": 0.0,
                                        "title": "polynomial vs measurements", "name": "polynomial",
                                        "first": "model with linear zones"},
 }
+# Pulls matched with the wrong moment of the video: the offset found by the synchronization is 0.2 to 0.6 s too long (the string
+# relaxes before the joint comes back). To correct them, the usual offset of the run is used instead. Positions of each joint:
+LATE_PULLS = {"2Dof_PLA_CL20_CR40_2ndDof": [13, 15, 17, 19], "2Dof_PLA_CL25_CR35_2ndDof": [11, 13, 15]}
 POLYNOMIAL_DEGREE = 5
 MAX_ZONES = 3                  # largest number of straight zones in a model
 MAX_RMS_ERROR = 0.025          # the model with the fewest zones is kept if its RMS error and its largest error are
@@ -83,6 +87,23 @@ def load_movements(family, joint):
             stop_time = time[stopped][0] if stopped.any() else np.inf
             movements[side][position] = time, sign * p["angle_deg"].to_numpy(), p["string_force_FT_N"].to_numpy(), stop_time
     return movements
+
+
+def correct_late_pulls(family, joint, movements):
+    """Same movements, but the angles of LATE_PULLS are read in the video with the usual offset of the run (median)."""
+    if joint not in LATE_PULLS:
+        return movements
+    folder = ANALYSIS_DIR / RAW_FOLDERS[family] / joint
+    sync, video = pd.read_csv(folder / "sync_summary.csv"), pd.read_csv(folder / "joint_angles.csv").query("tracking_ok")
+    offset = sync.loc[sync["method"] == "detected", "offset_s"].median()
+    corrected = {side: dict(positions) for side, positions in movements.items()}
+    for side, positions in corrected.items():
+        for position in set(positions) & set(LATE_PULLS[joint]):
+            time, _, force, stop_time = positions[position]
+            frames = video[video["position_number"] == position]
+            angle = SIDES[side][1] * np.interp(time + offset, frames["video_time_s"], frames["angle_deg"])
+            positions[position] = time, angle, force, stop_time
+    return corrected
 
 
 def outbound(movement, delay_s):
@@ -298,7 +319,8 @@ def process_joint(task):
     movements = load_movements(family, joint)
     results = {}
     for folder, solution in SOLUTIONS.items():
-        data = {side: {n: outbound(m, solution["delay_s"]) for n, m in positions.items()} for side, positions in movements.items()}
+        chosen = correct_late_pulls(family, joint, movements) if solution.get("late") else movements
+        data = {side: {n: outbound(m, solution["delay_s"]) for n, m in positions.items()} for side, positions in chosen.items()}
         largest = max(angle.max() for positions in data.values() for angle, _ in positions.values())
         targets = np.arange(ANGLE_STEP_DEG, largest, ANGLE_STEP_DEG)
         tables = {side: reach_table(positions, targets) for side, positions in data.items()}

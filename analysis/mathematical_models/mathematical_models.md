@@ -1,27 +1,27 @@
 # Mathematical models of the joints: angle vs force
 
-This file describes the 41 models of the joints, fitted after correcting a delay of 0.25 s of the force. The [first solution](../mathematical_models_no_correction/mathematical_models.md), without the correction, has the same method, subfolders and file names, so the tables and the figures can be compared one by one.
+This file describes the 41 models of the joints. They are fitted after two corrections: a delay of 0.25 s of the force, and a wrong synchronization of 7 pulls. The [first solution](../mathematical_models_no_correction/mathematical_models.md), without these corrections, has the same method, subfolders and file names, so the tables and the figures can be compared one by one.
 
-For the 1Dof joints, a [general model](general_model_1Dof.md) also predicts the curve of a joint that was never measured, from its number of cells. Another [general model](general_model_2Dof_1stDof.md) does the same for the 1st Dof of the 2Dof joints.
+Three general models also predict the curve of a joint that was never measured, from its geometry: one for the [1Dof joints](general_model_1Dof.md), one for the [1st Dof](general_model_2Dof_1stDof.md) of the 2Dof joints, and one for their [2nd Dof](general_model_2Dof_2ndDof.md).
 
-- **Main difference:** every curve moves by about 1.3° towards smaller angles. The same angle therefore needs more force: +29 to +65 % at 5°, +7 to +12 % at 20°. The stiffness of the main zone hardly changes.
+- **Main difference:** every curve moves by about 1.3° towards smaller angles. The same angle therefore needs more force: +29 to +72 % at 5°, +7 to +12 % at 20°. The stiffness of the main zone hardly changes.
 - **Linear or not:** all the models are non-linear and are described by 2 or 3 linear zones.
 - **Accuracy:** the largest error is below 5 % of the largest force for 40 of the 41 models.
 - **Weak point:** the delay of 0.25 s is an estimate, and it is probably a little too short. This matters mainly for the 2Dof joints, below about 10°.
 
 ## Differences with the first solution
 
-**The correction.** The force value of the time t is paired with the angle at t − 0.25 s. The files of the analysis are not modified.
+**The two corrections.** For all the joints, the force value of the time t is paired with the angle at t − 0.25 s. For two joints, the synchronization of 7 pulls is also corrected ([details](#correction-of-7-pulls)). The files of the analysis are not modified.
 
-**What it changes** (corrected solution compared with the first one, median of the joints):
+**What they change** (corrected solution compared with the first one, median of the joints):
 
 | | 1Dof | 1st Dof | 2nd Dof |
 |---|---|---|---|
 | Shift of the curve towards smaller angles | 1.3° | 1.2° | 1.4° |
-| Force needed at 5° | +29 % | +55 % | +65 % |
+| Force needed at 5° | +29 % | +55 % | +72 % |
 | Force needed at 10° | +14 % | +23 % | +26 % |
 | Force needed at 20° | +7 % | +10 % | +12 % |
-| Stiffness of the main zone | +2 % | +3 % | +3 % |
+| Stiffness of the main zone | +2 % | +3 % | +5 % |
 
 - **1Dof joints:** the start angle almost disappears. It is 0 to 0.3°, instead of 0.5 to 1.5° for most joints. The exception is `L05_R10` (1.2°), a compromise of the fit: its measured points start at 0°.
 - **2Dof joints:** the soft start is still there, but 1.2 to 2.6 times stiffer. Only the negative side of `PLA_CL25_CR35` lost it (section 5). The ten models of the 1st Dof now all have the same shape: soft start, main zone, stiffer end.
@@ -32,7 +32,7 @@ For the 1Dof joints, a [general model](general_model_1Dof.md) also predicts the 
 
 | | 1Dof | 1st Dof | 2nd Dof |
 |---|---|---|---|
-| Force of the model / force of the slow test, 2 to 5° | 0.71 → 0.90 | 0.70 → 1.14 | 0.51 → 0.77 |
+| Force of the model / force of the slow test, 2 to 5° | 0.71 → 0.90 | 0.70 → 1.14 | 0.51 → 0.78 |
 | Same, 6 to 12° | 0.85 → 0.96 | 0.78 → 0.99 | 0.73 → 0.90 |
 | Same, above 12° | 1.05 → 1.09 | 1.00 → 1.10 | 0.88 → 0.98 |
 | RMS difference over the whole curve, in % of the largest force | 6.4 → 8.6 % | 4.5 → 7.7 % | 8.3 → 4.4 % |
@@ -49,7 +49,7 @@ For the 1Dof joints, a [general model](general_model_1Dof.md) also predicts the 
 |---|---|---|---|
 | Start of the return: the joint moves back before the force drops. The delay is at least this long. | 0.09 s | 0.24 s | 0.24 s |
 | End of the pull: the force keeps rising after the joint stops. The delay is probably not longer. | 0.43 s | 0.46 s | 0.34 s |
-| Best agreement with the slow tests, 2 to 12° | 0.27 s | 0.24 s | 0.36 s |
+| Best agreement with the slow tests, 2 to 12° | 0.27 s | 0.24 s | 0.35 s |
 | Best agreement with the shape of the slow tests, from 3° on | 0.45 s | 0.49 s | 0.52 s |
 | Best agreement between 5 speeds, same joint (`L10_R20` in `General_tests`) | 0.4 to 0.5 s |  |  |
 
@@ -59,10 +59,30 @@ For the 1Dof joints, a [general model](general_model_1Dof.md) also predicts the 
 
 | | 1Dof | 1st Dof | 2nd Dof |
 |---|---|---|---|
-| Force needed at 5° | +3 % | +32 % | +27 % |
+| Force needed at 5° | +3 % | +32 % | +25 % |
 | Force needed at 10° | +3 % | +14 % | +12 % |
 | Force needed at 20° | +3 % | +5 % | +5 % |
 | Stiffness of the main zone | +2 % | +2 % | +1 % |
+
+### Correction of 7 pulls
+
+The video and the force of each pull are matched at the start of the return, when the force drops and the joint moves back. In 7 pulls close to the end of the range, on the positive side of two `PLA` joints, the string relaxes before the joint comes back. The start of the return was then found too late in the video, by 0.2 to 0.6 s. Each force was paired with the angle of a later moment, so these joints seemed to need less force than they do.
+
+| Joint, positive side | Positions | Offset found | Usual offset of the run |
+|---|---|---|---|
+| `PLA_CL20_CR40` | 13, 15, 17 and 19 | 1.68, 1.71, 2.02 and 2.09 s | 1.45 s |
+| `PLA_CL25_CR35` | 11, 13 and 15 | 1.86, 1.95 and 2.04 s | 1.45 s |
+
+- **Correction:** the usual offset (median of the run) is used for these pulls.
+- **Check:** at 10°, these pulls seemed to need only half of the force of the other pulls of the same side. After the correction, they need 0.9 times this force for `PLA_CL20_CR40` and the same force for `PLA_CL25_CR35`.
+- **Effect:** only the two models of the positive side change. They need more force:
+
+| Force needed at | 5° | 10° | 15° | 20° | 25° |
+|---|---|---|---|---|---|
+| `PLA_CL20_CR40`, positive side | +32 % | +18 % | +14 % | +12 % | +11 % |
+| `PLA_CL25_CR35`, positive side | +46 % | +32 % | +20 % | +17 % | +21 % |
+
+The two other solutions (without correction and with polynomials) and the plots of the analysis still use the offsets that were found.
 
 ## 1. What the models describe
 
@@ -184,9 +204,9 @@ Above the angle "Both sides measured up to", the model rests on one side only.
 | [L15_R20_CL10_CR25](2Dof_2ndDof/2Dof_L15_R20_CL10_CR25_2ndDof_model.png) | negative | 2 zones | 0.251 up to 4.5°<br>(1.13 N) | 1.17 up to 17°<br>(15.75 N) |  | 0.19 N | 0.30 N<br>(1.9 %) |
 | [PLA_CL15_CR45](2Dof_2ndDof/2Dof_PLA_CL15_CR45_2ndDof_model.png) | positive | 3 zones | 0.273 up to 4.5°<br>(1.23 N) | 1.41 up to 19.6°<br>(22.52 N) | 2.13 up to 24°<br>(31.89 N) | 0.20 N | 0.38 N<br>(1.2 %) |
 | [PLA_CL15_CR45](2Dof_2ndDof/2Dof_PLA_CL15_CR45_2ndDof_model.png) | negative | 3 zones | 0.134 up to 7.4°<br>(0.99 N) | 0.432 up to 28.7°<br>(10.19 N) | 1.37 up to 33°<br>(16.08 N) | 0.13 N | 0.33 N<br>(2.0 %) |
-| [PLA_CL20_CR40](2Dof_2ndDof/2Dof_PLA_CL20_CR40_2ndDof_model.png) | positive | 3 zones | 0.230 up to 5.7°<br>(1.31 N) | 0.921 up to 25.5°<br>(19.55 N) | 1.78 up to 28°<br>(24.00 N) | 0.20 N | 0.38 N<br>(1.6 %) |
+| [PLA_CL20_CR40](2Dof_2ndDof/2Dof_PLA_CL20_CR40_2ndDof_model.png) | positive | 3 zones | 0.304 up to 5.4°<br>(1.64 N) | 0.999 up to 25.9°<br>(22.12 N) | 3.05 up to 28°<br>(28.53 N) | 0.17 N | 0.43 N<br>(1.5 %) |
 | [PLA_CL20_CR40](2Dof_2ndDof/2Dof_PLA_CL20_CR40_2ndDof_model.png) | negative | 3 zones | 0.130 up to 7.5°<br>(0.97 N) | 0.569 up to 30.3°<br>(13.95 N) | 1.65 up to 36°<br>(23.35 N) | 0.24 N | 0.56 N<br>(2.3 %) |
-| [PLA_CL25_CR35](2Dof_2ndDof/2Dof_PLA_CL25_CR35_2ndDof_model.png) | positive | 3 zones | 0.105 up to 7.6°<br>(0.80 N) | 0.717 up to 24.8°<br>(13.13 N) | 1.12 up to 29°<br>(17.83 N) | 0.25 N | 0.69 N<br>(4.0 %) |
+| [PLA_CL25_CR35](2Dof_2ndDof/2Dof_PLA_CL25_CR35_2ndDof_model.png) | positive | 3 zones | 0.153 up to 7.2°<br>(1.10 N) | 0.797 up to 23.7°<br>(14.25 N) | 1.44 up to 29°<br>(21.88 N) | 0.23 N | 0.77 N<br>(3.6 %) |
 | [PLA_CL25_CR35](2Dof_2ndDof/2Dof_PLA_CL25_CR35_2ndDof_model.png) | negative | 2 zones | 0.488 up to 25.5°<br>(12.44 N) | 1.39 up to 35°<br>(25.65 N) |  | 0.47 N | 0.94 N<br>(3.5 %) |
 
 The negative side of `PLA_CL25_CR35` has no separate soft start: 2 zones are enough for the error limits, but this model is 0.6 to 0.8 N too high between 2 and 10°.
@@ -219,13 +239,13 @@ The conclusions are the same as for the first solution, with slightly different 
 - The center thickness matters more for the 2nd Dof. Up to C15 the 2nd Dof is softer than the 1st Dof, from C20 it is stiffer.
 - 1st Dof: the stiffer end starts at 21 to 28°.
 - 2nd Dof, `CL10_CRxx`: the negative side is 1.3 to 1.5 times stiffer in the main zone.
-- 2nd Dof, `PLA`: the positive side is stiffer in the main zone, and the difference shrinks with the offset: 3.3 times for `CL15_CR45`, 1.6 times for `CL20_CR40` and 1.5 times for `CL25_CR35`.
+- 2nd Dof, `PLA`: the positive side is stiffer in the main zone, and the difference shrinks with the offset: 3.3 times for `CL15_CR45`, 1.8 times for `CL20_CR40` and 1.6 times for `CL25_CR35`.
 
 ## 7. Limits of the models
 
-**The delay is an estimate** (see the differences above). The forces at small angles stay the least certain: for the 2nd Dof, the models are still about 25 % below the slow limit tests between 2 and 5°.
+**The delay is an estimate** (see the differences above). The forces at small angles stay the least certain: for the 2nd Dof, the models are still about 22 % below the slow limit tests between 2 and 5°.
 
-**`PLA_CL20_CR40` and `PLA_CL25_CR35`, positive side: forces probably too low.** The synchronization is off in several positions (`project_context.md`, section 14.10), which the correction of the delay does not fix. With one offset per run, these forces would rise by about 18 % and 24 %. In the slow limit tests, the positive side of the three `PLA` joints needed 1.2 to 1.3 times the force of the model.
+**Four other pulls have an unusual offset** and are not corrected: positions 10 and 12 of `C05`, 11 of `C10` and 12 of `C15` (2nd Dof). It is 0.2 to 0.4 s longer than usual. With the usual offset, the force of these three models would typically change by 2 to 3 %, and by up to 19 % at some angles, mostly for `C05` between 25 and 40°.
 
 **Only while the joint is bending.** During the hold and the return the force is different. Measured force divided by the force of the model at the same angle (median of the joints):
 
@@ -233,20 +253,20 @@ The conclusions are the same as for the first solution, with slightly different 
 |---|---|---|---|
 | Peak, just after the motor stops | 1.07 | 1.11 | 1.10 |
 | After 15 s of hold | 0.83 | 0.85 | 0.83 |
-| Return, at 60 % of the hold angle | 0.46 | 0.52 | 0.42 |
+| Return, at 60 % of the hold angle | 0.46 | 0.52 | 0.41 |
 
-The peak is higher for the negative side of `C05` (1.9) and for the positive side of `PLA_CL20_CR40` and `PLA_CL25_CR35` (1.3 and 1.4).
+The peak is higher for the negative side of `C05` (1.9).
 
 **Only inside the measured range.** The last angle of a model is the largest angle measured while bending, not the mechanical limit of the joint.
 
-**The last zone is the least certain.** It often rests on one or two positions (points without a bar in the figures). When the positions used for the fit are drawn at random, its stiffness varies by about 10 % (median of the standard deviations), and by up to 46 % in the worst case. The main zone varies by 3 % or less for the 1Dof joints and the 1st Dof, and by 2 to 22 % for the 2nd Dof.
+**The last zone is the least certain.** It often rests on one or two positions (points without a bar in the figures). When the positions used for the fit are drawn at random, its stiffness varies by about 8 % (median of the standard deviations), and by about 40 % in the worst case (positive side of `PLA_CL25_CR35`). The main zone varies by 4 % or less for the 1Dof joints and the 1st Dof, and by 2 to 17 % for the 2nd Dof.
 
 **One model is above 5 % of error:** `C05`, 2nd Dof. Above about 32° the negative side stiffens earlier than the positive side, and the common model lies between them. At 37° the negative side needs 2.1 N more than the model.
 
-**One pull is not the mean.** For a given force, the angle of a single pull is typically 0.4 to 1.4° away from the model (RMS). It is 1.7 to 2.3° for `C05` (2nd Dof) and for the positive side of `PLA_CL20_CR40` and `PLA_CL25_CR35`.
+**One pull is not the mean.** For a given force, the angle of a single pull is typically 0.4 to 1.4° away from the model (RMS). It is 2.3° for `C05` (2nd Dof).
 
 ## 8. How the models were fitted
 
-The method is the one of the first solution ([section 8](../mathematical_models_no_correction/mathematical_models.md#8-how-the-models-were-fitted)), applied to the corrected pairs of force and angle. The angle at t − 0.25 s is interpolated between the angles of the analysis files. With the angles of the video images instead, the models would change by at most 1.6 % of the largest force.
+The method is the one of the first solution ([section 8](../mathematical_models_no_correction/mathematical_models.md#8-how-the-models-were-fitted)), applied to the corrected pairs of force and angle. The angle at t − 0.25 s is interpolated between the angles of the analysis files. With the angles of the video images instead, the models would change by at most 1.6 % of the largest force. For the 7 corrected pulls, the angles are read again in the video angles (`joint_angles.csv`) with the usual offset of the run.
 
-The script `fit_models.py` writes the figures and the CSV of the three solutions, each in its folder. The delay is set at its top (`delay_s`). Run it from the root of the repository with `python analysis/mathematical_models/fit_models.py`. It does not update the description files.
+The script `fit_models.py` writes the figures and the CSV of the three solutions, each in its folder. The delay (`delay_s`) and the list of the 7 pulls (`LATE_PULLS`) are at its top. Run it from the root of the repository with `python analysis/mathematical_models/fit_models.py`. It does not update the description files.
