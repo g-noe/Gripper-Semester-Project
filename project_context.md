@@ -1,4 +1,4 @@
-# Project context: servo + load cell force test, camera, video angle analysis, analysis notebook, and live limit test
+# Project context: servo + load cell force test, camera, video angle analysis, analysis notebook, live limit test, and mathematical models of the joints
 
 > This file summarizes the previous conversations with Claude. Give it to a new conversation (Claude Code or chat) together with the scripts, so that Claude understands the project, the code and the open design questions. Where something is marked **(unverified)**, it comes from memory or from the SDK code and was not confirmed on the real hardware.
 
@@ -16,6 +16,7 @@ A Python script runs a mechanical test on a **flexible joint** (3D-printed: a fi
 - A variant, `video_angle_sync_homography.py` (section 12), does the same for joints whose moving part also tilts out of the image plane (2-DOF joints).
 - An **analysis notebook**, `results_analysis.ipynb` (section 13), converts the forces to newtons and plots angle vs force for one or several runs.
 - A **live limit test** (`limit_test.py`, section 11) pulls the joint slowly, measures its angle live from the camera, and stops the motor when the joint reaches its maximum angle (end of stroke).
+- **Mathematical models** (section 16) describe the angle vs force curve of each joint. For the 1Dof joints and for the 1st Dof of the 2Dof joints, a general model also predicts the curve of a joint that was never measured, from its number of cells.
 
 Design principle from the user: **nothing slow (CSV writing, video encoding) may happen while the motor moves or while the load cell is measured.** Data is kept in RAM during the movement and written when the motor is back at the origin.
 
@@ -54,7 +55,12 @@ Repository: git repo `Gripper-Semester-Project` (branch `main`). Layout:
 | `limit_test2.py` | Same live limit test as `limit_test.py`, in ONE direction of the 2-motor bench: `DIRECTION` (left / right / middle) chooses the motor, its turning sign and the load cell read (`ReadLoadCell2.ino`). See section 15. |
 | `video_angle_sync_homography2.py` | Same as `video_angle_sync_homography.py`, for a run of `force_test2.py`. Uses `MOTION_MODEL = "affine"` since 2026-12-29 (the output names still end in `_homography`). See 14.6 and 14.8. |
 | `scservo_sdk/` | Feetech Python SDK (vendor code, includes `hls.py`). Only the `hls` class and `PortHandler` are used. |
-| `joint_tests/` | Real runs (git-ignored, so a deleted file cannot be recovered with git). Layout on 2026-12-29: `1Dof/`, `2Dof_1stDof/`, `2Dof_2ndDof/` (13 runs, see 14.8), `2Dof_2ndDof - Backup/` (user's copy of it before the re-processing of 14.8), `Limit_tests/`, `General_tests/`, `Deprecated/` (the old runs named by date). |
+| `joint_tests/` | Real runs (git-ignored, so a deleted file cannot be recovered with git). Layout on 2026-12-29: `1Dof/`, `2Dof_1stDof/`, `2Dof_2ndDof/` (13 runs, see 14.8), `2Dof_2ndDof - Backup/` (user's copy of it before the re-processing of 14.8, no longer there on 2026-12-31), `Limit_tests/`, `General_tests/`, `Deprecated/` (the old runs named by date). |
+| `comparison.txt` | Blocks of joints compared with each other (a `#` title, then one run name per line), used for the plots and the models. See 13.5 and 14.10. |
+| `analysis/1Dof/`, `analysis/2Dof_1stDof/`, `analysis/2Dof_2ndDof/` | Plots of the test results. See 13.5, 13.6 and 14.10. |
+| `analysis/1Dof_raw/`, `analysis/2Dof_1stDof_raw/`, `analysis/2Dof_2ndDof_raw/` | Versioned copies of the result files of the runs, without the videos. The models are fitted on their `force_angle_converted.csv`. |
+| `analysis/mathematical_models/` | **Mathematical models of the joints** (the ones to use), general models of the 1Dof joints and of the 1st Dof of the 2Dof joints, and their scripts. See section 16. |
+| `analysis/mathematical_models_no_correction/`, `analysis/mathematical_models_polynomial/` | Two other solutions, kept to compare. See 16.1. |
 
 Ignored by git (`.gitignore`): `__pycache__/`, `.vscode/`, `camera_tests/`, `joint_tests/`.
 
@@ -211,6 +217,10 @@ For the **video side** of 2-DOF joints (moving part tilting out of the image pla
 - `results_analysis.ipynb` reads the output names and columns of `video_angle_sync.py` (`force_angle.csv`, `joint_angles.csv`, `sync_summary.csv`) and the `motor_stopped` column of `force_test.csv`. If they change, update the notebook too.
 - `limit_test.py` copies the force conversion of `results_analysis.ipynb` (section 13; `LOAD_CELL_CONVERSION = -700` raw per g, `GRAVITY`, `STRING_ANGLE_DEG = 80`). `limit_test2.py` copies the per-load-cell factors of `results_analysis2.ipynb` (`{1: -715, 2: -700, 3: -730}`). If a calibration changes, change it in the script and the matching notebook.
 - The user asked for **no homography correction** in `limit_test.py`: keep it on in-plane rotation + translation, like `video_angle_sync.py`.
+- **The 1Dof and the 2Dof joints are two separate groups, with different geometries** (user, 2026-12-31). Never compare their results, and never use one group to check or explain the other. This also holds for the 1st Dof of the 2Dof joints, even if it bends in the same way. Starting from the formulas of the 1Dof model for the 2Dof joints is allowed (the user asked for it, see 16.5), with constants fitted on the 2Dof joints only.
+- **Models of the 2Dof joints** (user, 2026-12-31): no comparison with the slow limit tests for now, because there are few of them and they are not always reliable. Where there is too little data, give the limit and do not invent a conclusion. For example, only a few combinations of L and R were measured: only say that there might be groups and that more data is needed.
+- For new work on the models, start from `analysis/mathematical_models/` (section 16). Do not change its fitted models or the correction of the delay (`delay_s`) without the user's agreement. **For the 1Dof joints, the 0.25 s is final: never change it** (user, 2026-12-31).
+- The model scripts read the copies of the runs in `analysis/*_raw/`, not `joint_tests/`. If a run is processed again, copy its new files there, then run the scripts again (16.6).
 
 ## 10. Post-processing: `video_angle_sync.py`
 
@@ -289,7 +299,7 @@ At the origin the top piece's top edge is roughly horizontal (left tip around pi
 - The video event (joint visibly moving) slightly lags the motor command; a constant shift can be corrected with `SYNC_CORRECTION_S`.
 - The force event time is only known to ±0.11 s (half the sample period).
 - Video time assumes evenly spaced frames (`frame_index / fps`).
-- In `"each_video"` mode, if the joint has not fully relaxed before a position starts, that video's zero is slightly off the true origin.
+- In `"each_video"` mode, if the joint has not fully relaxed before a position starts, that video's zero is slightly off the true origin. In the 1Dof runs, it moves by 4 to 8° between the first and the last position (16.4).
 - Speed: one ECC alignment per frame (roughly tens of ms at 640x480); `PROCESS_SCALE = 0.5` speeds it up.
 
 ## 11. Live limit test: `limit_test.py`
@@ -548,7 +558,7 @@ A summary table is shown per result and position: max angle, median hold angle, 
 
 ### 13.6 1st Dof plots of the 2-DOF joints in `analysis/2Dof_1stDof/` (2026-12-30)
 
-**Data:** the 10 runs of `joint_tests/2Dof_1stDof/` (10 positions each, one motor and one load cell). The 1st Dof behaves like a 1-DOF joint, so the files, the force conversion (-700 raw/g, 80°) and the notebook are those of 13.1 to 13.3.
+**Data:** the 10 runs of `joint_tests/2Dof_1stDof/` (10 positions each, one motor and one load cell). The 1st Dof is tested like a 1-DOF joint, so the files, the force conversion (-700 raw/g, 80°) and the notebook are those of 13.1 to 13.3. The geometry is different: these results must not be compared with those of the 1Dof joints (user, 2026-12-31).
 
 **Plots:** 16 PNG files, directly in the folder: 10 `<run>_angle_force.png`, and for each block of `comparison.txt` one `<block>_angle_force.png` and one `<block>_force_to_reach_angle.png`.
 
@@ -911,3 +921,148 @@ Written on 2026-12-16. The user wrote the name as "limite_test2"; Claude named i
   - Old firmware: stopped before any motor command.
   - In every run, the other motor got no command.
   - Not yet run on the hardware.
+
+## 16. Mathematical models of the joints: `analysis/mathematical_models/` (2026-12-30 and 2026-12-31)
+
+**Goal (user):** describe the angle vs force curve of every joint with a simple model, then predict the curve of a joint that was never measured from its geometry. This section gives the decisions and the main results. The coefficients, the tables and the limits are in the `.md` files of the folders.
+
+### 16.1 Models fitted on each joint: three solutions
+
+41 models, for the **outbound movement only**:
+
+- **1Dof joints:** 12 models, one per joint.
+- **1st Dof of the 2Dof joints:** 10 models, one per joint.
+- **2nd Dof of the 2Dof joints:** 19 models, with motor 1 at 0 only (user's request). One model for both sides of the 7 symmetric joints (`Cxx`), and one per side for the 6 asymmetric ones (`CLxx_CRxx`).
+
+| Folder in `analysis/` | Form of the models | Correction of the delay (16.2) | Status |
+|---|---|---|---|
+| `mathematical_models/` | linear zones | 0.25 s | **the models to use** (user, 2026-12-31) |
+| `mathematical_models_no_correction/` | linear zones | none | first solution, kept to compare |
+| `mathematical_models_polynomial/` | polynomial of degree 5 | none | kept to compare |
+
+- **Content of each folder**, with the same file names: `mathematical_models.md` (how to use the models, coefficients, limits), `model_coefficients.csv`, and 49 figures in `1Dof/`, `2Dof_1stDof/` and `2Dof_2ndDof/` (one per joint and one per block of `comparison.txt`). The figures of `mathematical_models/` show only the model and the measurements, without the first solution and without mentioning the correction (user, 2026-12-31).
+- **Script:** `analysis/mathematical_models/fit_models.py` makes the three solutions. Its settings are at the top, with one entry per solution in `SOLUTIONS`.
+- **Method:** the force needed to reach 1, 2, 3... deg is averaged over the positions (same calculation as in the "force to reach an angle" plots). A broken line of up to 3 straight zones is then fitted, with one stiffness (N/deg) per zone. The model with the fewest zones is kept if its RMS error is below 2.5 % and its largest error below 5 % of the largest force.
+- **Result (models to use):** all the curves are non-linear, with 2 or 3 zones. The largest error is below 5 % of the largest force for 40 of the 41 models (9.5 % for the 2nd Dof of `C05`).
+- **Polynomials:** about as accurate, but their coefficients have no meaning and they must not be used outside the measured range. The linear zones are easier to read and to compare.
+
+### 16.2 Delay of the force
+
+- **The force values arrive late compared with the angle.** In `mathematical_models/`, the force of the time t is paired with the angle at t - 0.25 s (`delay_s` in `fit_models.py`). The CSV files are not modified, and the plots of `analysis/1Dof/`, `2Dof_1stDof/` and `2Dof_2ndDof/` and the two notebooks do not have this correction.
+- **Signs of the delay:** at the start of the return, the joint moves back before the force drops. After the pull, the force keeps rising while the joint does not move any more. A part of the delay is certain: each force value is the mean of the last 0.22 s.
+- **Effect of the 0.25 s:** the curves move by 1.2 to 1.4° towards smaller angles. The same angle needs more force, mostly at small angles (+29 to +65 % at 5°, +7 to +12 % at 20°). The stiffness of the main zone changes by 2 to 3 % only.
+- **1Dof joints: 0.25 s is final (user, 2026-12-31), never change it.** Later checks (one joint pulled at 5 speeds, shape of the curves of the slow limit tests) gave 0.4 to 0.5 s, but with 0.4 s the forces would only rise by about 3 %.
+- **2Dof joints: open question.** With 0.4 s instead of 0.25 s, the forces at 5 / 10 / 20° would rise by 32 / 14 / 5 % for the 1st Dof and 27 / 12 / 5 % for the 2nd Dof. The user knows this and has not decided for these joints: the correction stays at 0.25 s. If it changes, the general model of 16.5 must be fitted again (with 0.4 s: start angle of 2.4° instead of 2.8°, k1 4 % higher).
+
+### 16.3 General model of the 1Dof joints
+
+It predicts the curve of a 1Dof joint from its number of cells only: x on the left and y on the right, counted from the center (`L10_R15`: x = 1.0, y = 1.5). The curve has two straight zones, joined at the "knee", the angle where the right cells are almost closed and the joint becomes stiffer.
+
+| | Formula | Constants |
+|---|---|---|
+| Stiffness below the knee (N/deg) | `k1 = a * ((x + y)^2 - 0.5)` | a = 0.0631 |
+| Angle of the knee (deg) | `knee = b * y / (y + 0.5 * x)` | b = 57.6 |
+| Stiffness above the knee (N/deg) | `k2 = m * k1` | m = 4.71 (group 1), 2.35 (group 2) |
+
+- **Two groups:** group 1 = `y < 1 and x + y < 2` (`L05_R05` and `L10_R05`), group 2 = all the other joints. It is close to the user's first guess (a small group of soft joints, and all the others). A third group does not predict new joints better.
+- **Origin of the formulas:** the joint is seen as a row of springs between its two rigid parts, which gives the form of k1 and of the knee. They were compared with other solutions on joints not used for the fit: 12 formulas for k1, 9 for the knee, 7 rules for m and 10 ways to make the groups.
+- **Origin of the constants:** a, b and the two m are fitted on the 12 joints together (error in angle, same weight for every joint).
+- **Accuracy**, as the RMS error of the angle for a given force:
+
+| Case | Error |
+|---|---|
+| Models fitted on each joint (16.1), for comparison | 0.6° |
+| General model, on the 12 joints | 1.9° (largest error: 10°, above the knee) |
+| Joint not used for the fit | 2.1° |
+| Joint not used for the fit nor for the choice of the formulas | 2.7° |
+
+- **Limits:** bending movement at about 5 deg/s, same cells, print and string position, at least half a cell on each side, angles up to about 50°. A new size is always larger than the measured ones (`L20`, `R25`...), and its real force above the knee is probably higher than the prediction.
+
+**Files** in `analysis/mathematical_models/`:
+
+| File | Content |
+|---|---|
+| `general_model_1Dof.md` | Written for the user's report: the model, how to use it, comparison with the fitted models, how the formulas and the values were found, checks, limits |
+| `general_model_1Dof.py` | Makes the model: fit, test without each joint, figures and `general_model_1Dof.csv`. The groups (`GROUPS`) and the new joints to predict (`NEW_JOINTS`) are set at the top |
+| `general_model_1Dof_study.py` | Comparison of the formulas and of the groups (tables of sections 5 and 6 of the `.md`), scheme of the springs, video frames at the knee. Takes about 1 minute and needs the videos of `joint_tests/1Dof/` |
+| `1Dof_general_model/` | The 24 figures of the general model. New ones go there (the user wants them in their own subfolder) |
+
+**Decisions and history:**
+
+- **1Dof joints only.** The 1st Dof of the 2Dof joints got its own general model afterwards (16.5).
+- **Comparison with the 2Dof joints removed (user, 2026-12-31).** The first version of `general_model_1Dof.md` compared the model with the 1st Dof of the 2Dof joints. Their geometry is different, so this comparison is not possible. The model did not change, because the 2Dof joints were never used to make it.
+- **Checks done once by Claude with temporary scripts (not in the repo):** the choice of the formulas repeated without each joint, the movement of the joint measured on the videos and the complete spring model (section 7 of the `.md`), the errors in force and on each side of the knee (section 3), and the results about the slow limit tests, the start position and the delay (section 8).
+
+### 16.4 Findings on the 1Dof joints
+
+- **The joints do not come back completely between two positions.** From the first to the last position of a run, the start position moves by 4 to 8° in the direction of the bending, for all 12 joints. The angles are counted from the start of each pull (`REFERENCE_MODE = "each_video"`), which is the right choice here: late and early positions need the same force within about 4 %. With one zero for the whole run, the spread between positions at 10° would be 25 % instead of 5 %.
+- **The point around which the joint turns** (measured on the videos) is about 0.35 * (y - x) cells from the center, on the side that has more cells.
+- **The knee** comes when the outer right cells have lost about one third of their height (33 % on average in the videos, 26 to 41 % depending on the joint).
+- **`L05_R20`, `L10_R15`, `L15_R15` and `L15_R20`** become much stiffer over the last 3 to 7° of their curve. The general model does not describe this.
+- **`L10_R10`, `L10_R15` and `L10_R20`** are 6 to 10 % stiffer than the formula. They also stand out in the slow limit tests, so it does not come from one test session. Not explained: it could be the print, or the whole cell on the left (`L05` and `L15` end with half a cell).
+
+### 16.5 General model of the 2Dof joints, 1st Dof
+
+Made on 2026-12-31 as the user asked: the 1Dof model with other coefficients, plus a correction for the cells of the 2nd direction. It only covers the 1st Dof, "for now" (user). It predicts the curve of a 2Dof joint pulled in its 1st direction from its numbers of cells, counted from the center:
+
+- **1st direction:** x on the left and y on the right (`L15_R20`: x = 1.5, y = 2.0).
+- **2nd direction:** cl on the left and cr on the right (`C15`: cl = cr = 1.5, `CL10_CR20`: cl = 1.0, cr = 2.0).
+
+| | Formula | Constants |
+|---|---|---|
+| Start angle (deg), reached almost without force | same for all the joints | start = 2.84 |
+| Stiffness from the start angle to the knee (N/deg) | `k1 = a * (x + y)^3 * (1 + cl + cr)` | a = 0.00401 |
+| Angle of the knee (deg) | same for all the joints | knee = 24.5 |
+| Stiffness above the knee (N/deg) | `k2 = m * k1` | m = 3.46 |
+
+- **Main result:** the 10 measured joints follow nearly the same curve, and only its stiffness k1 changes with the cells. The factor `1 + cl + cr` is the correction for the C cells.
+- **Steps from the 1Dof model** (error on the 10 joints, all the constants fitted again each time):
+  1. Formulas of the 1Dof model: 2.9°.
+  2. k1 multiplied by `1 + cl + cr`: 2.1°.
+  3. Start angle added: 1.5°.
+  4. `(x + y)^3` instead of `(x + y)^2 - 0.5`: 1.2°.
+  5. Same knee for all the joints: still 1.2°, and simpler.
+- **Why a factor on k1:** the C cells acting on the knee, on the start angle or as an offset on k1 give 1.8 to 1.9°. The offset is only as good as the factor with a power of 6.7 for x + y, which nothing in the geometry explains. The measurements alone cannot decide, because `R25` and `R30` were only measured with `C15`.
+- **Check with the springs:** the joint is seen as springs, as for the 1Dof joints, but with its own geometry (the moving part is cut at 45° in the 1st direction, the fixed part in the 2nd one). With one constant, they give k1 within 15 % for 9 joints out of 10. They also explain the factor and a power close to 3 (2.76).
+- **No groups.** The C cells do not need any. For L and R, the `.md` only says that there might be groups and that more data is needed (user's instruction, see section 9).
+- **Accuracy**, as the RMS error of the angle for a given force:
+
+| Case | Error |
+|---|---|
+| Models fitted on each joint (16.1), for comparison | 0.4° |
+| General model, on the 10 joints | 1.2° (largest error: 2.9°, at the end of the curve of `L15_R20_C05`) |
+| Joint not used for the fit | 1.3° |
+| Joint not used for the fit nor for the choice of the formulas | 1.7° |
+
+- **Limits:**
+  - Only `L15` was measured, with `R20`, `R25` and `R30`. The power 3 depends mostly on `L15_R30_C15`, and the C cells were only changed with `R20`. The coefficients could change with more combinations.
+  - Range: 0.5 to 2.5 cells on each side of the 2nd direction, angles up to about 30°. Above the knee, the joints were measured over less than 10°.
+  - At 10°, the predicted force is 28 to 46 % too high for `L15_R20_C15` and for the three asymmetric joints. This is about 2° of angle.
+- **Findings on these joints:**
+  - The start position moves by 1.5 to 4.2° from the first to the last pull of a run, in the direction of the bending. For the same angle, the second half of the pulls needs less force than the first half (11 % less at 10°, 6 % less at 20°).
+  - `C15` and `CL10_CR20` have the same total cl + cr (3 cells), and need the same force within 4 % from 12 to 28°. Below 12°, the asymmetric joint is softer.
+  - The point around which the joint turns (measured on the videos) is close to the center: 0.16 cell to the left on average.
+
+**Files** in `analysis/mathematical_models/`:
+
+| File | Content |
+|---|---|
+| `general_model_2Dof_1stDof.md` | Written for the user's report, with the same structure as `general_model_1Dof.md` |
+| `general_model_2Dof_1stDof.py` | Makes the model: fit, tests on joints not used, figures and `general_model_2Dof_1stDof.csv`. The new joints to predict (`NEW_JOINTS`) are set at the top. A new measured joint is used automatically once its folder is in `analysis/2Dof_1stDof_raw/` and its model is fitted (16.1). It imports a few tools from `general_model_1Dof.py`, but no 1Dof data |
+| `general_model_2Dof_1stDof_study.py` | Comparison of the formulas and of the groups (tables of section 5 of the `.md`), values and scheme of the springs, video frames at the knee. Takes about 1 minute and needs the videos of `joint_tests/2Dof_1stDof/` |
+| `2Dof_1stDof_general_model/` | The 18 figures of this model |
+
+**Decisions and history:**
+
+- **The geometry is confirmed by the user (2026-12-31).** Claude took it from the user's text and from the videos, and the user checked the scheme of the joint (`principle_general_model.png`).
+- **Checks done once by Claude with temporary scripts (not in the repo):** the choice of the formulas repeated without each joint, the movement of the joint measured on the videos, the errors in force and on each side of the knee, and the results about the pulls and the delay (sections 3, 5.7, 7 and 8 of the `.md`).
+
+### 16.6 Status and next steps
+
+- **Git:** on 2026-12-31, the three `analysis/mathematical_models*` folders are not committed yet.
+- **2nd Dof of the 2Dof joints:** no general model yet. The user asked for the 1st Dof first.
+- **To run everything again,** from the root of the repo and in this order: `fit_models.py`, `general_model_1Dof.py`, `general_model_1Dof_study.py`, `general_model_2Dof_1stDof.py`, `general_model_2Dof_1stDof_study.py`. They read `force_angle_converted.csv` in `analysis/*_raw/`, and `comparison.txt`. The two study scripts also need the videos of `joint_tests/`. They never write the `.md` files, so the tables must be updated if the values change.
+- **Ideas of joints to print and measure:**
+  - 1Dof: `L20_R10`. It tests the formulas outside the measured range, with moderate forces (about 30 N at 40°).
+  - 2Dof: `L15_R30_C10`, to know if the effects of both directions multiply (k1 = 1.10 N/deg with the model, 1.39 if the C cells are an offset).
+  - 2Dof: `L10_R20_C15`, to know if the left cells count as much as the right ones (k1 = 0.43 N/deg with the model, 0.53 with the springs, 0.68 if only the right cells count).
