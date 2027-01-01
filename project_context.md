@@ -59,6 +59,7 @@ Repository: git repo `Gripper-Semester-Project` (branch `main`). Layout:
 | `comparison.txt` | Blocks of joints compared with each other (a `#` title, then one run name per line), used for the plots and the models. See 13.5 and 14.10. |
 | `analysis/1Dof/`, `analysis/2Dof_1stDof/`, `analysis/2Dof_2ndDof/` | Plots of the test results. See 13.5, 13.6 and 14.10. |
 | `analysis/1Dof_raw/`, `analysis/2Dof_1stDof_raw/`, `analysis/2Dof_2ndDof_raw/` | Versioned copies of the result files of the runs, without the videos. The models are fitted on their `force_angle_converted.csv`. |
+| `analysis/1Dof_raw_converted/` | Sync plots of the 1Dof joints with the force in the tendon instead of `raw_value`, and a document on the force drop during the hold, with their two scripts. See 13.7. |
 | `analysis/mathematical_models/` | **Mathematical models of the joints** (the ones to use), general models of the 1Dof joints and of both Dof of the 2Dof joints, comparison with the tests where both directions are pulled (`non linear comparison/`), and their scripts. See section 16. |
 | `analysis/mathematical_models_no_correction/`, `analysis/mathematical_models_polynomial/` | Two other solutions, kept to compare. See 16.1. |
 
@@ -171,7 +172,7 @@ position_number,angle_between_positions_deg,raw_value,motor_stopped,time_s
 - `motor_stopped`: `True`/`False` (see 6.5). The rows go: False (outbound move), True (hold), False (return).
 - `time_s`: seconds since the first value of that position (PC reception time).
 
-Observed in real data: during the hold the force **relaxes** noticeably (e.g. -90107 -> -69904 over 15 s at position 1), i.e. visco-elastic relaxation of the joint/string.
+Observed in real data: during the hold the force **relaxes** noticeably (e.g. -90107 -> -69904 over 15 s at position 1), i.e. visco-elastic relaxation of the joint/string. For the 1Dof joints, the drop is 23 % on average (13.7).
 
 ### 6.8 Helper scripts
 
@@ -215,7 +216,7 @@ For the **video side** of 2-DOF joints (moving part tilting out of the image pla
 - `video_angle_sync.py` relies on the output names and timing of `force_test.py` (`video_{n}.mp4`, `force_test.csv`, `VIDEO_PRE_ROLL_S = 1.0`, the True->False transition). If those change, update `video_angle_sync.py` and `video_angle_sync_homography.py` too (`VIDEO_NAME_FORMAT`, `EXPECTED_VIDEO_DELAY_S`, same constants in both).
 - `video_angle_sync2.py` and `video_angle_sync_homography2.py` are copies of the two scripts above with only the CSV reading, the sync event, the plots and the messages changed (14.6). If the angle measurement or the sync detection of the originals is changed, make the same change in the `2` copies. Two constants differ on purpose: `MASK_DILATE_PX = 12` in both copies (4 in the originals, see 14.6) and `MOTION_MODEL = "affine"` in `video_angle_sync_homography2.py` (`"homography"` in the original, see 14.8). They rely on `force_test2.py`'s `force_test_2.csv` columns, its `phase` names (`back_motor1` / `back_motor2` / `back_both`) and `VIDEO_PRE_ROLL_S`.
 - `results_analysis.ipynb` reads the output names and columns of `video_angle_sync.py` (`force_angle.csv`, `joint_angles.csv`, `sync_summary.csv`) and the `motor_stopped` column of `force_test.csv`. If they change, update the notebook too.
-- `limit_test.py` copies the force conversion of `results_analysis.ipynb` (section 13; `LOAD_CELL_CONVERSION = -700` raw per g, `GRAVITY`, `STRING_ANGLE_DEG = 80`). `limit_test2.py` copies the per-load-cell factors of `results_analysis2.ipynb` (`{1: -715, 2: -700, 3: -730}`). If a calibration changes, change it in the script and the matching notebook.
+- `limit_test.py` copies the force conversion of `results_analysis.ipynb` (section 13; `LOAD_CELL_CONVERSION = -700` raw per g, `GRAVITY`, `STRING_ANGLE_DEG = 80`). `limit_test2.py` copies the per-load-cell factors of `results_analysis2.ipynb` (`{1: -715, 2: -700, 3: -730}`). If a calibration changes, change it in the script and the matching notebook (and in `convert_sync_plots.py` for the 1Dof joints, see 13.7).
 - The user asked for **no homography correction** in `limit_test.py`: keep it on in-plane rotation + translation, like `video_angle_sync.py`.
 - **The 1Dof and the 2Dof joints are two separate groups, with different geometries** (user, 2026-12-31). Never compare their results, and never use one group to check or explain the other. This also holds for the 1st Dof of the 2Dof joints, even if it bends in the same way. For the 1st Dof of the 2Dof joints, starting from the formulas of the 1Dof model is allowed (the user asked for it, see 16.5), with constants fitted on the 2Dof joints only. For the 2nd Dof, the user asked to start from scratch (16.6).
 - **Models of the 2Dof joints** (user, 2026-12-31): no comparison with the slow limit tests for now, because there are few of them and they are not always reliable. Where there is too little data, give the limit and do not invent a conclusion. For example, only a few combinations of L and R were measured: only say that there might be groups and that more data is needed.
@@ -580,6 +581,38 @@ A summary table is shown per result and position: max angle, median hold angle, 
 - `R20_C05` and `R20_C10` seem to start with more string slack: the joint starts bending about 1 s later than in most other runs, and position 1 does not bend it (0 N, the joint only wobbles by less than 1°). This probably explains at least part of why they stop at about 27°, so 27° should not be read as their mechanical limit.
 - `R30_C15` only reaches 23.5°, at about 34 N (x from 24° up). Its curves are regular, so this looks like real stiffness.
 - At 28 and 30°, each mean rests on only one or two positions.
+
+### 13.7 Sync plots in tendon force and force drop during the hold: `analysis/1Dof_raw_converted/` (2027-01-01)
+
+**Plots (user's request):** 224 PNG files, one sub-folder per 1Dof joint, with the same names as in `analysis/1Dof_raw/` (`sync_position_N.png`). They show the same data, with `raw_value` converted to the force in the tendon F_T (13.2).
+- **Look chosen by the user** (from a picture with two panels), with both curves on a single graph: tendon force in N in red on the left axis, bending angle in ° in blue on the right axis, hold in gray, names of the phases, largest force and force at the end of the hold written on the curve. No title.
+- **The 0.25 s delay of 16.2 is not applied**, as in the original sync plots. The user's picture had it (force drawn 0.25 s earlier). Asked about it, the user said that there is no need to change the plots.
+- Angle: frames with `tracking_ok = True`, except positions 14 and 15 of `1Dof_L15_R05`, which use all the frames (13.5).
+- **Script:** `convert_sync_plots.py` in the same folder (about 15 s, settings at the top). It reads `force_test.csv`, `joint_angles.csv` and `sync_summary.csv` in `analysis/1Dof_raw/`. It chooses the scales of both axes so that the force stays below the angle and its labels stay readable. The force conversion is written again at its top: change it too if the calibration changes.
+- Checked by Claude by reading the curves back from the 224 images. The labels touch a curve in one plot only: `1Dof_L15_R20` position 1, where the angle is mostly noise.
+
+**Force drop during the hold (user's request):** the document is `force_drop_during_hold.md` in the same folder, with one figure (`force_drop_during_hold.png`) and the drop of each pull.
+- **Script:** `force_drop_during_hold.py` in the same folder (a few seconds). It prints all the numbers and tables of the document and draws the figure, but does not change the `.md` file: update it by hand if the data change. It imports `convert_sync_plots.py` and reads `analysis/1Dof_raw/` and `joint_tests/General_tests/` (not in git). Without these tests, it only prints the numbers of the 12 joints.
+- **Definition:** 100 x (F_start - F_end) / F_start. F_start is the largest force of the pull, F_end the last force with `motor_stopped = True`. Not used: `L15_R20` position 1 (the joint barely bends), so 223 pulls.
+- **Value:** 23 % on average, 19 to 29 % for 9 pulls out of 10. After 15 s, about 77 % of the largest force is left. Of these 23 points, 10 are lost in the first second and 2 in the last 5 s.
+- **Main effect, how the joint is pulled:** 30 % in position 1, 27 % in positions 2 and 3, 21 to 23 % from position 4 on. The force built just before the hold falls the fastest, so a short pull loses more.
+- **Force:** no clear effect of its own. In position 5, it goes from 0.48 to 10.9 N depending on the joint, and the drop only from 21 to 24 %.
+- **Geometry:** small effect, about 1.4 points less for each cell added (24 % for `L05_R05`, 21 % for `L15_R20`). It cannot be separated from the force, because joints with more cells need more force.
+- **Cause (user, 2027-01-01): most of the relaxation comes from the joint itself and the string pulling it.** The document says "probably", because the share of each is not known. Two observations support it:
+  - The angle stays constant during the hold, so the joint itself needs less force to keep its angle.
+  - With a rigid part instead of a joint, the force still falls by 26 % in 10 s.
+- **Limits:** the pulls are always made from the smallest to the largest, so angle, duration and number of earlier pulls increase together. Only one test with a rigid part. Only valid for a hold of 15 s.
+- **Not done:** the same calculation for the 2Dof joints.
+
+**Tests used from `joint_tests/General_tests/`** (one pull each; its `notes.txt` describes the `L10_R20` tests, but not the rigid part):
+
+| Test | Difference with the usual test | Force drop |
+|---|---|---|
+| `1Dof_L10_R20_ref` | none (motor at -400°) | 23.6 % |
+| `1Dof_L10_R20_test2` / `test3` / `test4` / `test5` | motor speed and acceleration 5 / 15 / 20 / 25 instead of 10, same angle (about 40°) and force (23 to 25 N) | 17.8 / 24.1 / 24.3 / 26.3 % |
+| `Rigid_part_test` | rigid part instead of a joint, hold of 10 s | 26.4 % |
+
+The others were not used: `test1` and `test7` (hold of 1 s), `test6` (motor boost).
 
 ## 14. Two motors, three load cells: `force_test2.py` and `ReadLoadCell2.ino`
 
@@ -956,7 +989,7 @@ Written on 2026-12-16. The user wrote the name as "limite_test2"; Claude named i
 
 ### 16.2 Delay of the force
 
-- **The force values arrive late compared with the angle.** In `mathematical_models/`, the force of the time t is paired with the angle at t - 0.25 s (`delay_s` in `fit_models.py`). The CSV files are not modified, and the plots of `analysis/1Dof/`, `2Dof_1stDof/` and `2Dof_2ndDof/` and the two notebooks do not have this correction.
+- **The force values arrive late compared with the angle.** In `mathematical_models/`, the force of the time t is paired with the angle at t - 0.25 s (`delay_s` in `fit_models.py`). The CSV files are not modified, and the plots of `analysis/1Dof/`, `1Dof_raw_converted/`, `2Dof_1stDof/` and `2Dof_2ndDof/` and the two notebooks do not have this correction.
 - **Signs of the delay:** at the start of the return, the joint moves back before the force drops. After the pull, the force keeps rising while the joint does not move any more. A part of the delay is certain: each force value is the mean of the last 0.22 s.
 - **Effect on the models** (with the 7 pulls of 16.1): the curves move by 1.2 to 1.4° towards smaller angles. The same angle needs more force, mostly at small angles (+29 to +72 % at 5°, +7 to +12 % at 20°). The stiffness of the main zone changes by 2 to 5 % only.
 - **1Dof joints: 0.25 s is final (user, 2026-12-31), never change it.** Later checks (one joint pulled at 5 speeds, shape of the curves of the slow limit tests) gave 0.4 to 0.5 s, but with 0.4 s the forces would only rise by about 3 %.
@@ -1191,7 +1224,7 @@ Made on 2026-12-31. The general models of 16.5 and 16.6 were made with one direc
 
 ### 16.8 Status and next steps
 
-- **Git:** the general models of the 1Dof joints and of the 1st Dof are in the commit `8e71ca9` (2026-12-31). The general model of the 2nd Dof and the correction of the 7 pulls (16.1) are in the commit `7efdfab` (2026-12-31). The comparison of 16.7 came after it.
+- **Git:** the general models of the 1Dof joints and of the 1st Dof are in the commit `8e71ca9` (2026-12-31). The general model of the 2nd Dof and the correction of the 7 pulls (16.1) are in the commit `7efdfab` (2026-12-31). The comparison of 16.7 is in the commit `8210ca8` (2026-12-31). The folder `analysis/1Dof_raw_converted/` (13.7) came after it.
 - **To run everything again,** from the root of the repo and in this order: `fit_models.py`, `general_model_1Dof.py`, `general_model_1Dof_study.py`, `general_model_2Dof_1stDof.py`, `general_model_2Dof_1stDof_study.py`, `general_model_2Dof_2ndDof.py`, `general_model_2Dof_2ndDof_study.py`, then `out_of_plane_videos.py` and `non_linear_comparison.py` in `non linear comparison/`. They read `force_angle_converted.csv` in `analysis/*_raw/`, and `comparison.txt`. The three study scripts and `out_of_plane_videos.py` also need the videos of `joint_tests/`. They never write the `.md` files, so the tables must be updated if the values change.
 - **Ideas of joints to print and measure:**
   - 1Dof: `L20_R10`. It tests the formulas outside the measured range, with moderate forces (about 30 N at 40°).
@@ -1199,6 +1232,7 @@ Made on 2026-12-31. The general models of 16.5 and 16.6 were made with one direc
   - 2Dof: `L10_R20_C15`, to know if the left cells count as much as the right ones. 1st Dof: k1 = 0.43 N/deg with the model, 0.53 with the springs, 0.68 if only the right cells count. 2nd Dof: k = 0.104 N/deg^1.5 with the model, 0.110 with the springs, 0.080 with the product `x * y`.
   - 2Dof, 2nd Dof: `L15_R20_C20` with the strings at 2.0 and 4.0 cells from the center, to know if their distance acts in the same way with other cells (k = 0.349 N/deg^1.5 on the left and 0.174 on the right with the model).
   - 2Dof, 2nd Dof: a second print of `L15_R20_C15`, to know if it is softer than the model because of its print.
+- **Idea of tests on the relaxation (13.7):** more pulls with the rigid part, at several forces and durations, to separate the share of the string from the share of the joint.
 - **Ideas of tests with both directions pulled (16.7):**
   - An asymmetric joint, a `PLA` joint and a joint with other L and R cells.
   - Positions of the 1st Dof between 4 and 8° of out-of-plane angle, where the model of the 2nd Dof stops working for `C10` and `C20`.
