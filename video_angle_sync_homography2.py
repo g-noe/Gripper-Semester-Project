@@ -4,11 +4,6 @@ video_angle_sync_homography2.py - post-processing of one run of force_test2.py (
 several load cells), for joints whose moving part can ALSO TILT towards / away from the
 camera.
 
-Same as video_angle_sync_homography.py (which is for force_test.py), except for reading
-the new CSV, the choice of the force event used for the synchronization
-(SYNC_FORCE_EVENT) and the plots (all the load cells on one graph). The in-plane angle
-is measured exactly as in video_angle_sync_homography.py.
-
 Same job as video_angle_sync2.py (joint angle in every video frame + synchronization
 with the force CSV), but the moving part is tracked with a HOMOGRAPHY instead of
 rotation + translation only, so that an out-of-plane tilt does not disturb the
@@ -107,7 +102,7 @@ SYNCHRONIZATION (per position, same as video_angle_sync2.py)
         "motor2_back" (default): start of phase back_motor2 (or back_both)
         "motor1_back"          : start of phase back_motor1 (or back_both)
         "end_of_hold"          : motor_stopped True -> False, i.e. the first motor
-                                 starts going back (= video_angle_sync_homography.py)
+                                 starts going back (= video_angle_sync.py)
       With MOVE_MODE = "one_at_a_time" in force_test2.py, the motors come back one
       after the other: if the camera sees the joint moved by the motor that comes back
       SECOND, "end_of_hold" would match the video with the wrong motor. If the chosen
@@ -463,7 +458,7 @@ def read_force_csv(path):
         missing = [c for c in REQUIRED_COLUMNS if c not in fieldnames]
         if missing:
             sys.exit(f"{os.path.basename(path)} has no column(s) {missing}. Is it a CSV of "
-                     "force_test2.py? (for force_test.csv, use video_angle_sync_homography.py)")
+                     "force_test2.py? (for force_test.csv, use video_angle_sync.py)")
         for row in reader:
             if not row.get("position_number"):
                 continue
